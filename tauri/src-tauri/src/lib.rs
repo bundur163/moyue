@@ -35,8 +35,11 @@ fn save_window_size(window: &tauri::Window) {
     let Some(path) = window_state_path(app) else {
         return;
     };
-    let scale = window.scale_factor();
-    let logical = window.inner_size().to_logical::<f64>(scale);
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let Ok(inner) = window.inner_size() else {
+        return;
+    };
+    let logical = inner.to_logical::<f64>(scale);
     let size = WindowSize {
         width: logical.width,
         height: logical.height,

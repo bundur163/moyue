@@ -11,13 +11,13 @@
 任选一种：
 
 - **Windows 桌面版（Tauri / WebView2，推荐）**：
-  - [Moyue-1.3.0-Windows-x64.exe](https://github.com/bundur163/moyue/releases/download/v1.3.0/Moyue-1.3.0-Windows-x64.exe)：单文件便携版，约 9.0 MB，需要系统 WebView2 Runtime（Win10/11 通常已随 Edge 安装）
-  - [Moyue-1.3.0-Windows-x64-setup.exe](https://github.com/bundur163/moyue/releases/download/v1.3.0/Moyue-1.3.0-Windows-x64-setup.exe)：当前用户安装包，约 2.0 MB，安装时按需引导 WebView2
+  - [Moyue-1.4.0-Windows-x64.exe](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-1.4.0-Windows-x64.exe)：单文件便携版，约 9.0 MB，需要系统 WebView2 Runtime（Win10/11 通常已随 Edge 安装）
+  - [Moyue-1.4.0-Windows-x64-setup.exe](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-1.4.0-Windows-x64-setup.exe)：当前用户安装包，约 2.0 MB，安装时按需引导 WebView2
   - 便携版请放在本地磁盘运行；不要把 exe 直接放在网络映射盘（如 `P:`），WebView2 用户数据目录不支持网络盘
 - **macOS 桌面版（Tauri / WKWebView，Universal）**：
-  - [Moyue-1.3.0-macOS-universal.dmg](https://github.com/bundur163/moyue/releases/download/v1.3.0/Moyue-1.3.0-macOS-universal.dmg)：约 5.8 MB，同时支持 Apple Silicon 与 Intel
+  - [Moyue-1.4.0-macOS-universal.dmg](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-1.4.0-macOS-universal.dmg)：约 5.8 MB，同时支持 Apple Silicon 与 Intel
   - 未签名/未公证；首次打开请右键“打开”，或执行 `xattr -dr com.apple.quarantine /Applications/墨阅.app`
-- **发布版单文件（混淆压缩）**：[墨阅Markdown阅读器.html](https://github.com/bundur163/moyue/releases/download/v1.3.0/Moyue-Markdown-Reader.html)（约 106 KB，Terser 混淆 + CSS/HTML 压缩，已署名开发者 Bundur 与版权声明；GitHub 资产名为 ASCII，下载后可重命名为 `墨阅Markdown阅读器.html`）
+- **发布版单文件（混淆压缩）**：[墨阅Markdown阅读器.html](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-Markdown-Reader.html)（约 106 KB，Terser 混淆 + CSS/HTML 压缩，已署名开发者 Bundur 与版权声明；GitHub 资产名为 ASCII，下载后可重命名为 `墨阅Markdown阅读器.html`）
 - **开发版单文件**：`Markdown阅读器.html`（约 141 KB，未压缩，便于调试）；
 - **源码版**：`index.html`（需要同目录的 `assets/` 与 `vendor/`）。
 
@@ -44,7 +44,7 @@ Windows Tauri 桌面版（1440×960，整页模式）：
 
 ![Tauri Windows](测试/截图/12-tauri-windows.png)
 
-混淆压缩发布版（含开发者署名与版权状态栏）：
+混淆压缩发布版（示例文档末尾右对齐落款）：
 
 ![发布版界面](测试/截图/11-发布版界面.png)
 
@@ -53,6 +53,7 @@ Windows Tauri 桌面版（1440×960，整页模式）：
 - **打开即读**：`.md` / `.markdown` / `.txt`，自动识别 UTF-8、UTF-16、GB18030；
 - **PDF 式纸面**：760 × 1075 的固定纸张，自动分页、页脚页码；
 - **三档显示模式**：整页显示、满宽显示、1:1（100%），选择会记住并在下次打开文件时自动沿用；
+- **阅读习惯记忆**：记住手动缩放比例、侧栏收起/展开、页面/大纲标签；桌面版记住上次关闭前的窗口大小；
 - **页面 / 大纲双模式**：缩略图预览与文档标题目录一键切换；点击大纲项跳到对应页并高亮当前项；
 - **连续纸面**：收起预览或大纲后，页面页尾接页首拼成长纸，滚动条连续滚动，页码随滚动同步；
 - **滚轮翻页**：单页模式滚到底后继续下滚自动到下一页；顶部继续上滚回到上一页；
@@ -160,7 +161,7 @@ node build_release.mjs
 node 测试/test_reader.mjs
 ```
 
-最近一次结果：**96 / 96 通过**，覆盖空状态、分页、缩略图、搜索、高亮、复制、翻页、缩放、侧栏、真实文件选择、GB18030、超长代码块拆分、超高块兜底、安全清洗、空白文档、单文件版、文档大纲、连续滚动、滚轮翻页、打印版式、三档显示模式与混淆发布版。详见 [`测试/测试记录.md`](测试/测试记录.md)。
+最近一次结果：**97 / 97 通过**，覆盖空状态、分页、缩略图、搜索、高亮、复制、翻页、缩放、侧栏、偏好记忆、真实文件选择、GB18030、超长代码块拆分、超高块兜底、安全清洗、空白文档、单文件版、文档大纲、连续滚动、滚轮翻页、打印版式、三档显示模式与混淆发布版。详见 [`测试/测试记录.md`](测试/测试记录.md)。
 
 ## 已知限制
 
