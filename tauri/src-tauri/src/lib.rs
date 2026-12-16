@@ -1,4 +1,53 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::PathBuf;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+
+#[derive(Serialize, Deserialize)]
+struct WindowSize {
+    width: f64,
+    height: f64,
+}
+
+fn window_state_path(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|dir| dir.join("window-size.json"))
+}
+
+fn load_window_size(app: &tauri::AppHandle) -> (f64, f64) {
+    let fallback = (1440.0, 960.0);
+    let Some(path) = window_state_path(app) else {
+        return fallback;
+    };
+    let Ok(raw) = fs::read_to_string(path) else {
+        return fallback;
+    };
+    let Ok(size) = serde_json::from_str::<WindowSize>(&raw) else {
+        return fallback;
+    };
+    (
+        size.width.clamp(1024.0, 4096.0),
+        size.height.clamp(700.0, 3000.0),
+    )
+}
+
+fn save_window_size(window: &tauri::Window) {
+    let app = window.app_handle();
+    let Some(path) = window_state_path(app) else {
+        return;
+    };
+    let scale = window.scale_factor();
+    let logical = window.inner_size().to_logical::<f64>(scale);
+    let size = WindowSize {
+        width: logical.width,
+        height: logical.height,
+    };
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string(&size) {
+        let _ = fs::write(path, json);
+    }
+}
 
 #[tauri::command]
 fn print_document(window: tauri::WebviewWindow) -> Result<(), String> {
@@ -22,9 +71,10 @@ pub fn run() {
             let data_dir = app.path().app_local_data_dir()?.join("WebView2");
             std::fs::create_dir_all(&data_dir)?;
 
+            let (width, height) = load_window_size(app.handle());
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("墨阅")
-                .inner_size(1440.0, 960.0)
+                .inner_size(width, height)
                 .min_inner_size(1024.0, 700.0)
                 .resizable(true)
                 .disable_drag_drop_handler()
@@ -32,6 +82,11 @@ pub fn run() {
                 .build()?;
 
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+                save_window_size(window);
+            }
         })
         .run(tauri::generate_context!())
         .expect("error while running 墨阅");

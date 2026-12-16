@@ -9,6 +9,7 @@
 
 # 桌面打包依赖与产物
 release/
+node_modules/
 desktop/node_modules/
 desktop/dist/
 desktop/app/

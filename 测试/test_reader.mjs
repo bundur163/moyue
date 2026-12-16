@@ -763,7 +763,7 @@ async function runTests() {
       };
     })()`);
     check('单文件版包含大纲与连续模式',
-      singleFeatures.version === '1.3.0' && singleFeatures.outlineItems > 0 &&
+      singleFeatures.version === '1.4.0' && singleFeatures.outlineItems > 0 &&
       singleFeatures.outlineMode && singleFeatures.continuous && singleFeatures.layout === 'single',
       JSON.stringify(singleFeatures));
     await sleep(150);
@@ -1088,7 +1088,7 @@ async function runTests() {
   const modes = await evaluate(`(() => {
     const stage = document.getElementById('stageScroll');
     const frame = document.getElementById('pageFrame');
-    const saved = () => localStorage.getItem('moyue.view-mode.v1');
+    const saved = () => JSON.parse(localStorage.getItem('moyue.prefs.v2') || '{}');
     document.getElementById('modeWidth').click();
     const width = {
       mode: MDV.state.zoomMode,
@@ -1118,13 +1118,13 @@ async function runTests() {
   })()`);
 
   check('满宽显示铺满阅读区', modes.width.mode === 'width' && modes.width.active === 'modeWidth' &&
-    Math.abs(modes.width.frame - modes.width.expected) <= 2 && modes.width.saved === 'width',
+    Math.abs(modes.width.frame - modes.width.expected) <= 2 && modes.width.saved.zoomMode === 'width',
     JSON.stringify(modes.width));
   check('1:1 显示为 100%', modes.actual.mode === 'actual' && modes.actual.active === 'modeActual' &&
-    modes.actual.scale === 1 && modes.actual.frame === 760 && modes.actual.saved === 'actual',
+    modes.actual.scale === 1 && modes.actual.frame === 760 && modes.actual.saved.zoomMode === 'actual',
     JSON.stringify(modes.actual));
   check('整页显示为默认适配', modes.page.mode === 'fit' && modes.page.active === 'modePage' &&
-    modes.page.frame < 760 && modes.page.saved === 'fit',
+    modes.page.frame < 760 && modes.page.saved.zoomMode === 'fit',
     JSON.stringify(modes.page));
 
   await evaluate(`document.getElementById('modeWidth').click()`);
@@ -1134,30 +1134,133 @@ async function runTests() {
   const preference = await evaluate(`(async () => {
     document.getElementById('modeWidth').click();
     document.getElementById('zoomIn').click();
+    const manualScale = MDV.state.scale;
     const manual = {
       mode: MDV.state.zoomMode,
-      saved: localStorage.getItem('moyue.view-mode.v1'),
-      active: document.querySelectorAll('.view-mode.active').length
+      saved: JSON.parse(localStorage.getItem('moyue.prefs.v2') || '{}'),
+      active: document.querySelectorAll('.view-mode.active').length,
+      scale: manualScale
     };
     await MDV.openText('偏好测试.md', '# 偏好测试\\n\\n' + '内容。'.repeat(300));
     return {
       manual,
+      manualScale,
       reopenedMode: MDV.state.zoomMode,
-      reopenedSaved: localStorage.getItem('moyue.view-mode.v1'),
+      reopenedSaved: JSON.parse(localStorage.getItem('moyue.prefs.v2') || '{}'),
       reopenedScale: MDV.state.scale,
-      active: document.querySelector('.view-mode.active')?.id,
+      active: document.querySelectorAll('.view-mode.active').length,
       frame: Math.round(document.getElementById('pageFrame').getBoundingClientRect().width)
     };
   })()`, { awaitPromise: true });
-  check('手动缩放不覆盖显示偏好', preference.manual.saved === 'width' &&
-    preference.manual.active === 0 && preference.manual.mode !== 'width',
+  check('手动缩放比例写入偏好', typeof preference.manual.mode === 'number' &&
+    preference.manual.saved.zoomMode === preference.manual.mode &&
+    preference.manual.saved.viewMode === 'width' && preference.manual.active === 0,
     JSON.stringify(preference.manual));
-  check('再次打开文件沿用满宽偏好', preference.reopenedMode === 'width' &&
-    preference.reopenedSaved === 'width' && preference.active === 'modeWidth' &&
-    preference.reopenedScale > 1,
+  check('再次打开文件沿用手动缩放比例',
+    typeof preference.reopenedMode === 'number' &&
+    Math.abs(preference.reopenedMode - preference.manualScale) < 0.02 &&
+    Math.abs(preference.reopenedScale - preference.manualScale) < 0.02 &&
+    preference.reopenedSaved.zoomMode === preference.manual.mode &&
+    preference.active === 0,
     JSON.stringify(preference));
 
-  await evaluate(`document.getElementById('modePage').click()`);
+  const sidebarPreference = await evaluate(`(async () => {
+    document.getElementById('tabOutline').click();
+    document.getElementById('collapseSidebar').click();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const before = JSON.parse(localStorage.getItem('moyue.prefs.v2') || '{}');
+    await MDV.openText('侧栏偏好.md', '# 侧栏偏好\\n\\n' + '内容。'.repeat(120));
+    return {
+      before,
+      collapsed: MDV.state.collapsed,
+      layout: MDV.state.layout,
+      sidebarMode: MDV.state.sidebarMode,
+      outlineActive: document.getElementById('tabOutline').classList.contains('active'),
+      sidebarHidden: document.getElementById('sidebar').hidden,
+      saved: JSON.parse(localStorage.getItem('moyue.prefs.v2') || '{}')
+    };
+  })()`, { awaitPromise: true });
+  check('记住缩略图栏收起与大纲标签',
+    sidebarPreference.collapsed === true &&
+    sidebarPreference.layout === 'continuous' &&
+    sidebarPreference.sidebarMode === 'outline' &&
+    sidebarPreference.outlineActive === true &&
+    sidebarPreference.sidebarHidden === true &&
+    sidebarPreference.saved.collapsed === true &&
+    sidebarPreference.saved.sidebarMode === 'outline',
+    JSON.stringify(sidebarPreference));
+
+  await evaluate(`(() => {
+    document.getElementById('expandSidebar').click();
+    document.getElementById('tabPages').click();
+    document.getElementById('modePage').click();
+  })()`);
+
+  section('17. 混淆压缩发布版');
+  await navigate(fileUrl('墨阅Markdown阅读器.html') + '?demo=1');
+  await waitFor(async () => evaluate('MDV.state.pages.length >= 3'), 15000, '发布版示例文档分页');
+
+  const releaseInfo = await evaluate(`(async () => {
+    const input = document.getElementById('searchInput');
+    input.value = '分页';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    return {
+      version: MDV.version,
+      pages: MDV.state.pages.length,
+      hits: MDV.state.hits.length,
+      title: document.title,
+      brandSub: document.querySelector('.brand-sub')?.textContent?.trim(),
+      statusCredit: !!document.querySelector('.status-credit'),
+      author: document.querySelector('meta[name="author"]')?.content,
+      copyright: document.querySelector('meta[name="copyright"]')?.content,
+      hasPrint: !!document.getElementById('printBtn'),
+      resources: performance.getEntriesByType('resource').length
+    };
+  })()`, { awaitPromise: true });
+
+  const signature = await evaluate(`(async () => {
+    MDV.goToPage(MDV.state.pages.length - 1);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    const block = document.querySelector('.page-body div[align="right"]');
+    return {
+      text: block ? block.textContent.replace(/\\s+/g, ' ').trim() : '',
+      align: block ? block.getAttribute('align') : '',
+      statusCredit: !!document.querySelector('.status-credit')
+    };
+  })()`, { awaitPromise: true });
+
+  check('发布版抬头与示例落款正确',
+    releaseInfo.title === '示例文档.md · 墨阅 — Markdown 阅读器' &&
+    releaseInfo.brandSub === '— Markdown 阅读器' &&
+    releaseInfo.statusCredit === false &&
+    releaseInfo.author === '栋哥' &&
+    releaseInfo.copyright === 'Copyright © 2026 栋哥. All rights reserved.' &&
+    signature.align === 'right' &&
+    signature.text.includes('开发者：栋哥') &&
+    signature.text.includes('Email：bundur@163.com') &&
+    signature.text.includes('Copyright © 2026 栋哥') &&
+    signature.statusCredit === false,
+    JSON.stringify({ releaseInfo, signature }));
+  check('发布版保留阅读与搜索能力',
+    releaseInfo.version === '1.4.0' && releaseInfo.pages >= 3 &&
+    releaseInfo.hits > 0 && releaseInfo.hasPrint,
+    JSON.stringify(releaseInfo));
+  await screenshot('发布版界面');
+
+  const releaseModes = await evaluate(`(() => {
+    document.getElementById('modeWidth').click();
+    return {
+      mode: MDV.state.zoomMode,
+      active: document.querySelector('.view-mode.active')?.id,
+      saved: JSON.parse(localStorage.getItem('moyue.prefs.v2') || '{}')
+    };
+  })()`);
+  check('发布版保留三档显示模式', releaseModes.mode === 'width' &&
+    releaseModes.active === 'modeWidth' && releaseModes.saved.zoomMode === 'width',
+    JSON.stringify(releaseModes));
+  check('发布版无外部资源依赖', releaseInfo.resources === 0,
+    JSON.stringify({ resources: releaseInfo.resources }));
 }
 
 async function main() {

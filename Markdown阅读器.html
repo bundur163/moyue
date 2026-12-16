@@ -1,10 +1,19 @@
 <!doctype html>
+<!--
+  墨阅 — Markdown 阅读器
+  开发者：栋哥 <bundur@163.com>
+  Copyright © 2026 栋哥. All rights reserved.
+  内嵌 marked v15.0.12（MIT License），版权归 marked 作者所有。
+-->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="零依赖的 Markdown 文档阅读器：左侧页面预览，右侧单页阅读，支持全文搜索与选中复制。">
-<title>Markdown 阅读器</title>
+<meta name="description" content="墨阅 — 零依赖的 Markdown 文档阅读器：左侧页面预览，右侧单页阅读，支持全文搜索与选中复制。">
+<meta name="author" content="栋哥">
+<meta name="copyright" content="Copyright © 2026 栋哥. All rights reserved.">
+<meta name="contact" content="bundur@163.com">
+<title>墨阅 — Markdown 阅读器</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232b2a26'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='17' fill='%23f8f4ea' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
 <style>
 /* ==========================================================================
@@ -122,6 +131,20 @@ button { font-family: inherit; }
   font-weight: 600;
   letter-spacing: 0.1em;
   color: #3a362f;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.brand-sub {
+  margin-top: 2px;
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+  color: #8b8274;
+  white-space: nowrap;
 }
 
 .doc-head {
@@ -1235,6 +1258,7 @@ body.dragging .drop-overlay { display: flex; }
 
 @media (max-width: 1320px) {
   #searchInput { width: 140px; }
+  .brand-sub { display: none; }
   .doc-title { max-width: 18vw; }
   .doc-head { max-width: 22vw; }
   .doc-badge { display: none; }
@@ -1281,9 +1305,12 @@ body.dragging .drop-overlay { display: flex; }
 <body class="is-empty">
 
 <header class="topbar">
-  <div class="brand" title="Markdown 阅读器">
+  <div class="brand" title="墨阅 — Markdown 阅读器 · 开发者 栋哥 · bundur@163.com">
     <span class="brand-mark">M</span>
-    <span class="brand-name">墨阅</span>
+    <span class="brand-text">
+      <span class="brand-name">墨阅</span>
+      <span class="brand-sub">— Markdown 阅读器</span>
+    </span>
   </div>
 
   <div class="doc-head">
@@ -1536,6 +1563,14 @@ Markdown 的好处是内容和样式分开：作者只关心写什么，阅读�
 你可以现在就打开自己的文档。拖拽进来，或者按 Ctrl+O。第一页出现的时候，阅读就已经开始了。
 
 > 墨阅 · 让 Markdown 像一本书。
+
+<div align="right">
+
+开发者：栋哥<br>
+Email：bundur@163.com<br>
+Copyright © 2026 栋哥. All rights reserved.
+
+</div>
 </script>
 
 <script>
@@ -1627,8 +1662,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
   const FIT_MAX = 1.25;
   const HIGHLIGHT_ALL = 'mdv-search';
   const HIGHLIGHT_ACTIVE = 'mdv-search-active';
-  const VIEW_MODE_KEY = 'moyue.view-mode.v1';
   const VIEW_MODES = ['fit', 'width', 'actual'];
+  const PREFS_KEY = 'moyue.prefs.v2';
+  const LEGACY_VIEW_KEY = 'moyue.view-mode.v1';
+  const APP_TITLE = '墨阅 — Markdown 阅读器';
 
   const state = {
     ready: false,
@@ -1653,6 +1690,12 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
   const PAGE = { w: 0, h: 0, contentH: 0 };
   const el = {};
+  let prefs = {
+    zoomMode: 'fit',
+    viewMode: 'fit',
+    collapsed: false,
+    sidebarMode: 'pages'
+  };
 
   let searchTimer = 0;
   let toastTimer = 0;
@@ -1673,8 +1716,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
   function init() {
     cacheElements();
     measurePage();
-    state.viewMode = loadViewMode();
-    state.zoomMode = state.viewMode;
+    prefs = loadPrefs();
+    applyPrefs();
     bindEvents();
     exposeApi();
     state.ready = true;
@@ -1752,6 +1795,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     el.zoomIn.addEventListener('click', () => stepZoom(0.1));
     el.zoomLabel.addEventListener('click', () => {
       state.zoomMode = state.viewMode;
+      prefs.zoomMode = prefs.viewMode;
+      savePrefs();
       updateViewModeButtons();
       applyZoom();
     });
@@ -1819,7 +1864,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
   function exposeApi() {
     window.MDV = {
-      version: '1.3.0',
+      version: '1.4.0',
       get ready() { return state.ready; },
       state,
       PAGE,
@@ -1945,6 +1990,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     const token = ++state.token;
     state.name = name || '未命名.md';
     resetReader();
+    applyPrefs();
     setStatusHint('正在排版…');
 
     await new Promise((resolve) => window.setTimeout(resolve, 16));
@@ -1960,7 +2006,6 @@ if(__exports != exports)module.exports = exports;return module.exports}));
       finalizePages();
 
       showReadingUI();
-      state.zoomMode = state.viewMode;
       updateViewModeButtons();
       state.current = 0;
       buildOutline();
@@ -1978,7 +2023,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
       el.docTitle.title = state.name;
       const ext = extensionOf(state.name);
       el.docBadge.textContent = ext || 'MD';
-      document.title = state.name + ' · Markdown 阅读器';
+      document.title = state.name + ' · ' + APP_TITLE;
     } catch (error) {
       console.error(error);
       toast('渲染失败：' + errorMessage(error));
@@ -2390,13 +2435,15 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     el.statusStats.textContent = '未打开文档';
     el.statusStats.removeAttribute('title');
     setStatusHint('Ctrl+O 打开文件 · 拖拽文件到窗口');
-    document.title = 'Markdown 阅读器';
+    document.title = APP_TITLE;
   }
 
   function setSidebarCollapsed(collapsed) {
     const next = !!collapsed;
     if (!next && state.layout === 'continuous') syncContinuousCurrent();
     state.collapsed = next;
+    prefs.collapsed = next;
+    savePrefs();
     document.body.classList.toggle('sidebar-collapsed', next);
     document.body.classList.toggle('layout-continuous', next && state.layout === 'continuous');
     el.sidebar.hidden = next;
@@ -2414,6 +2461,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
   function setSidebarMode(mode) {
     state.sidebarMode = mode === 'outline' ? 'outline' : 'pages';
+    prefs.sidebarMode = state.sidebarMode;
+    savePrefs();
     applySidebarMode();
     if (state.sidebarMode === 'outline') updateOutlineActive(true);
   }
@@ -2860,28 +2909,68 @@ if(__exports != exports)module.exports = exports;return module.exports}));
      显示模式与缩放
      ------------------------------------------------------------------------ */
 
-  function loadViewMode() {
-    try {
-      const saved = window.localStorage.getItem(VIEW_MODE_KEY);
-      return VIEW_MODES.includes(saved) ? saved : 'fit';
-    } catch (error) {
-      return 'fit';
+  function normalizePrefs(raw) {
+    const result = {
+      zoomMode: 'fit',
+      viewMode: 'fit',
+      collapsed: false,
+      sidebarMode: 'pages'
+    };
+    if (!raw || typeof raw !== 'object') return result;
+
+    const zoom = raw.zoomMode;
+    if (typeof zoom === 'number' && Number.isFinite(zoom)) {
+      result.zoomMode = clamp(Math.round(zoom * 100) / 100, MIN_ZOOM, MAX_ZOOM);
+    } else if (VIEW_MODES.includes(zoom)) {
+      result.zoomMode = zoom;
     }
+
+    if (VIEW_MODES.includes(raw.viewMode)) result.viewMode = raw.viewMode;
+    else if (typeof result.zoomMode === 'string') result.viewMode = result.zoomMode;
+
+    result.collapsed = !!raw.collapsed;
+    result.sidebarMode = raw.sidebarMode === 'outline' ? 'outline' : 'pages';
+    return result;
   }
 
-  function saveViewMode(mode) {
+  function loadPrefs() {
     try {
-      window.localStorage.setItem(VIEW_MODE_KEY, mode);
+      const raw = window.localStorage.getItem(PREFS_KEY);
+      if (raw) return normalizePrefs(JSON.parse(raw));
+
+      // 兼容 v1：只保存了三档显示模式，没有手动缩放与侧栏偏好。
+      const legacy = window.localStorage.getItem(LEGACY_VIEW_KEY);
+      if (VIEW_MODES.includes(legacy)) {
+        return normalizePrefs({ zoomMode: legacy, viewMode: legacy });
+      }
+    } catch (error) {
+      /* 隐私模式 / 禁用 localStorage 时使用默认偏好 */
+    }
+    return normalizePrefs(null);
+  }
+
+  function savePrefs() {
+    try {
+      window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
     } catch (error) {
       /* 隐私模式 / 禁用 localStorage 时忽略 */
     }
+  }
+
+  function applyPrefs() {
+    state.zoomMode = prefs.zoomMode;
+    state.viewMode = prefs.viewMode;
+    state.collapsed = prefs.collapsed;
+    state.sidebarMode = prefs.sidebarMode;
   }
 
   function setViewMode(mode) {
     if (!VIEW_MODES.includes(mode)) return;
     state.viewMode = mode;
     state.zoomMode = mode;
-    saveViewMode(mode);
+    prefs.viewMode = mode;
+    prefs.zoomMode = mode;
+    savePrefs();
     updateViewModeButtons();
     applyZoom();
   }
@@ -2968,6 +3057,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     if (!state.pages.length) return;
     const base = typeof state.zoomMode === 'number' ? state.zoomMode : state.scale;
     state.zoomMode = clamp(Math.round((base + delta) * 10) / 10, MIN_ZOOM, MAX_ZOOM);
+    prefs.zoomMode = state.zoomMode;
+    savePrefs();
     updateViewModeButtons();
     applyZoom();
   }

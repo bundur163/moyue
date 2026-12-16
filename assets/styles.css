@@ -115,6 +115,20 @@ button { font-family: inherit; }
   color: #3a362f;
 }
 
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.brand-sub {
+  margin-top: 2px;
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+  color: #8b8274;
+  white-space: nowrap;
+}
+
 .doc-head {
   display: flex;
   align-items: center;
@@ -1226,6 +1240,7 @@ body.dragging .drop-overlay { display: flex; }
 
 @media (max-width: 1320px) {
   #searchInput { width: 140px; }
+  .brand-sub { display: none; }
   .doc-title { max-width: 18vw; }
   .doc-head { max-width: 22vw; }
   .doc-badge { display: none; }

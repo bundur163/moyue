@@ -17,7 +17,8 @@
 - **macOS 桌面版（Tauri / WKWebView，Universal）**：
   - [Moyue-1.3.0-macOS-universal.dmg](https://github.com/bundur163/moyue/releases/download/v1.3.0/Moyue-1.3.0-macOS-universal.dmg)：约 5.8 MB，同时支持 Apple Silicon 与 Intel
   - 未签名/未公证；首次打开请右键“打开”，或执行 `xattr -dr com.apple.quarantine /Applications/墨阅.app`
-- **单文件版**：`Markdown阅读器.html`（约 140 KB，已内联全部样式、脚本与示例文档）；
+- **发布版单文件（混淆压缩）**：[墨阅Markdown阅读器.html](https://github.com/bundur163/moyue/releases/download/v1.3.0/Moyue-Markdown-Reader.html)（约 106 KB，Terser 混淆 + CSS/HTML 压缩，已署名开发者 Bundur 与版权声明；GitHub 资产名为 ASCII，下载后可重命名为 `墨阅Markdown阅读器.html`）
+- **开发版单文件**：`Markdown阅读器.html`（约 141 KB，未压缩，便于调试）；
 - **源码版**：`index.html`（需要同目录的 `assets/` 与 `vendor/`）。
 
 > 旧的 Electron Windows/macOS 产物已清理，不再发布；当前只保留 Tauri 版本。
@@ -41,7 +42,11 @@
 
 Windows Tauri 桌面版（1440×960，整页模式）：
 
-![Tauri Windows](测试/截图/11-tauri-windows.png)
+![Tauri Windows](测试/截图/12-tauri-windows.png)
+
+混淆压缩发布版（含开发者署名与版权状态栏）：
+
+![发布版界面](测试/截图/11-发布版界面.png)
 
 ## 功能
 
@@ -90,7 +95,10 @@ Windows Tauri 桌面版（1440×960，整页模式）：
 ```
 mdviewer/
 ├─ index.html                    源码版入口（双击运行）
-├─ Markdown阅读器.html           单文件版（由 build_single.py 生成）
+├─ Markdown阅读器.html           未压缩单文件版（build_single.py 生成）
+├─ 墨阅Markdown阅读器.html       混淆压缩发布版（build_release.mjs 生成）
+├─ build_release.mjs             发布版构建脚本
+├─ package.json / package-lock.json  发布构建依赖
 ├─ assets/
 │  ├─ styles.css                 全部样式
 │  └─ app.js                     解析、分页、搜索、交互
@@ -113,10 +121,11 @@ mdviewer/
 ├─ .github/workflows/            Tauri Windows / macOS 构建工作流
 ├─ .gitignore                    发布时排除无关本地文档
 ├─ 工作规则.md
-├─ 设计/Markdown 阅读器设计说明书 V1.5.md
+├─ 设计/Markdown 阅读器设计说明书 V1.6.md
 ├─ 日志/2026-11-24.md
 ├─ 日志/2026-11-25.md
 ├─ 日志/2026-11-27.md
+├─ 日志/2026-12-16.md
 └─ 测试/
    ├─ fixtures/                  验收文档、长代码块、GB18030 文档
    ├─ test_reader.mjs            Edge headless + CDP 自动化测试
@@ -140,14 +149,18 @@ mdviewer/
 ## 测试
 
 ```powershell
-# 重新生成单文件版
+# 重新生成未压缩单文件版
 python build_single.py
+
+# 生成混淆压缩发布版
+npm install
+node build_release.mjs
 
 # 自动化验收（需要 Microsoft Edge；可用 EDGE_PATH 指定路径）
 node 测试/test_reader.mjs
 ```
 
-最近一次结果：**92 / 92 通过**，覆盖空状态、分页、缩略图、搜索、高亮、复制、翻页、缩放、侧栏、真实文件选择、GB18030、超长代码块拆分、超高块兜底、安全清洗、空白文档、单文件版、文档大纲、连续滚动、滚轮翻页、打印版式与三档显示模式。详见 [`测试/测试记录.md`](测试/测试记录.md)。
+最近一次结果：**96 / 96 通过**，覆盖空状态、分页、缩略图、搜索、高亮、复制、翻页、缩放、侧栏、真实文件选择、GB18030、超长代码块拆分、超高块兜底、安全清洗、空白文档、单文件版、文档大纲、连续滚动、滚轮翻页、打印版式、三档显示模式与混淆发布版。详见 [`测试/测试记录.md`](测试/测试记录.md)。
 
 ## 已知限制
 
@@ -163,12 +176,20 @@ node 测试/test_reader.mjs
 
 ## 项目文档
 
-- [设计说明书 V1.5](<设计/Markdown 阅读器设计说明书 V1.5.md>)：显示模式、Windows/macOS Tauri 桌面壳与分发
+- [设计说明书 V1.6](<设计/Markdown 阅读器设计说明书 V1.6.md>)：显示模式、桌面壳、发布版与署名
 - [工作日志 2026-11-24](日志/2026-11-24.md)：阅读器、打印与首次发布
 - [工作日志 2026-11-25](日志/2026-11-25.md)：Windows/macOS 桌面打包与 Tauri 改造
 - [工作日志 2026-11-27](日志/2026-11-27.md)：产物清理与 macOS Universal 版
-- [测试记录](测试/测试记录.md)：92 项自动化验收与截图索引
+- [工作日志 2026-12-16](日志/2026-12-16.md)：混淆压缩发布版与署名
+- [测试记录](测试/测试记录.md)：96 项自动化验收与截图索引
 - [工作规则](工作规则.md)：本项目的目录、日志与交付规范
+
+## 版权与署名
+
+- 开发者：**栋哥**
+- 联系邮箱：**bundur@163.com**
+- Copyright © 2026 栋哥. All rights reserved.
+- 发布版 `墨阅Markdown阅读器.html` 的页面元信息、版权注释与示例文档末尾落款中均保留上述署名；请勿删除或篡改。
 
 ## 许可证
 

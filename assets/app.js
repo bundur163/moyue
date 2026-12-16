@@ -14,8 +14,10 @@
   const FIT_MAX = 1.25;
   const HIGHLIGHT_ALL = 'mdv-search';
   const HIGHLIGHT_ACTIVE = 'mdv-search-active';
-  const VIEW_MODE_KEY = 'moyue.view-mode.v1';
   const VIEW_MODES = ['fit', 'width', 'actual'];
+  const PREFS_KEY = 'moyue.prefs.v2';
+  const LEGACY_VIEW_KEY = 'moyue.view-mode.v1';
+  const APP_TITLE = '墨阅 — Markdown 阅读器';
 
   const state = {
     ready: false,
@@ -40,6 +42,12 @@
 
   const PAGE = { w: 0, h: 0, contentH: 0 };
   const el = {};
+  let prefs = {
+    zoomMode: 'fit',
+    viewMode: 'fit',
+    collapsed: false,
+    sidebarMode: 'pages'
+  };
 
   let searchTimer = 0;
   let toastTimer = 0;
@@ -60,8 +68,8 @@
   function init() {
     cacheElements();
     measurePage();
-    state.viewMode = loadViewMode();
-    state.zoomMode = state.viewMode;
+    prefs = loadPrefs();
+    applyPrefs();
     bindEvents();
     exposeApi();
     state.ready = true;
@@ -139,6 +147,8 @@
     el.zoomIn.addEventListener('click', () => stepZoom(0.1));
     el.zoomLabel.addEventListener('click', () => {
       state.zoomMode = state.viewMode;
+      prefs.zoomMode = prefs.viewMode;
+      savePrefs();
       updateViewModeButtons();
       applyZoom();
     });
@@ -206,7 +216,7 @@
 
   function exposeApi() {
     window.MDV = {
-      version: '1.3.0',
+      version: '1.4.0',
       get ready() { return state.ready; },
       state,
       PAGE,
@@ -332,6 +342,7 @@
     const token = ++state.token;
     state.name = name || '未命名.md';
     resetReader();
+    applyPrefs();
     setStatusHint('正在排版…');
 
     await new Promise((resolve) => window.setTimeout(resolve, 16));
@@ -347,7 +358,6 @@
       finalizePages();
 
       showReadingUI();
-      state.zoomMode = state.viewMode;
       updateViewModeButtons();
       state.current = 0;
       buildOutline();
@@ -365,7 +375,7 @@
       el.docTitle.title = state.name;
       const ext = extensionOf(state.name);
       el.docBadge.textContent = ext || 'MD';
-      document.title = state.name + ' · Markdown 阅读器';
+      document.title = state.name + ' · ' + APP_TITLE;
     } catch (error) {
       console.error(error);
       toast('渲染失败：' + errorMessage(error));
@@ -777,13 +787,15 @@
     el.statusStats.textContent = '未打开文档';
     el.statusStats.removeAttribute('title');
     setStatusHint('Ctrl+O 打开文件 · 拖拽文件到窗口');
-    document.title = 'Markdown 阅读器';
+    document.title = APP_TITLE;
   }
 
   function setSidebarCollapsed(collapsed) {
     const next = !!collapsed;
     if (!next && state.layout === 'continuous') syncContinuousCurrent();
     state.collapsed = next;
+    prefs.collapsed = next;
+    savePrefs();
     document.body.classList.toggle('sidebar-collapsed', next);
     document.body.classList.toggle('layout-continuous', next && state.layout === 'continuous');
     el.sidebar.hidden = next;
@@ -801,6 +813,8 @@
 
   function setSidebarMode(mode) {
     state.sidebarMode = mode === 'outline' ? 'outline' : 'pages';
+    prefs.sidebarMode = state.sidebarMode;
+    savePrefs();
     applySidebarMode();
     if (state.sidebarMode === 'outline') updateOutlineActive(true);
   }
@@ -1247,28 +1261,68 @@
      显示模式与缩放
      ------------------------------------------------------------------------ */
 
-  function loadViewMode() {
-    try {
-      const saved = window.localStorage.getItem(VIEW_MODE_KEY);
-      return VIEW_MODES.includes(saved) ? saved : 'fit';
-    } catch (error) {
-      return 'fit';
+  function normalizePrefs(raw) {
+    const result = {
+      zoomMode: 'fit',
+      viewMode: 'fit',
+      collapsed: false,
+      sidebarMode: 'pages'
+    };
+    if (!raw || typeof raw !== 'object') return result;
+
+    const zoom = raw.zoomMode;
+    if (typeof zoom === 'number' && Number.isFinite(zoom)) {
+      result.zoomMode = clamp(Math.round(zoom * 100) / 100, MIN_ZOOM, MAX_ZOOM);
+    } else if (VIEW_MODES.includes(zoom)) {
+      result.zoomMode = zoom;
     }
+
+    if (VIEW_MODES.includes(raw.viewMode)) result.viewMode = raw.viewMode;
+    else if (typeof result.zoomMode === 'string') result.viewMode = result.zoomMode;
+
+    result.collapsed = !!raw.collapsed;
+    result.sidebarMode = raw.sidebarMode === 'outline' ? 'outline' : 'pages';
+    return result;
   }
 
-  function saveViewMode(mode) {
+  function loadPrefs() {
     try {
-      window.localStorage.setItem(VIEW_MODE_KEY, mode);
+      const raw = window.localStorage.getItem(PREFS_KEY);
+      if (raw) return normalizePrefs(JSON.parse(raw));
+
+      // 兼容 v1：只保存了三档显示模式，没有手动缩放与侧栏偏好。
+      const legacy = window.localStorage.getItem(LEGACY_VIEW_KEY);
+      if (VIEW_MODES.includes(legacy)) {
+        return normalizePrefs({ zoomMode: legacy, viewMode: legacy });
+      }
+    } catch (error) {
+      /* 隐私模式 / 禁用 localStorage 时使用默认偏好 */
+    }
+    return normalizePrefs(null);
+  }
+
+  function savePrefs() {
+    try {
+      window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
     } catch (error) {
       /* 隐私模式 / 禁用 localStorage 时忽略 */
     }
+  }
+
+  function applyPrefs() {
+    state.zoomMode = prefs.zoomMode;
+    state.viewMode = prefs.viewMode;
+    state.collapsed = prefs.collapsed;
+    state.sidebarMode = prefs.sidebarMode;
   }
 
   function setViewMode(mode) {
     if (!VIEW_MODES.includes(mode)) return;
     state.viewMode = mode;
     state.zoomMode = mode;
-    saveViewMode(mode);
+    prefs.viewMode = mode;
+    prefs.zoomMode = mode;
+    savePrefs();
     updateViewModeButtons();
     applyZoom();
   }
@@ -1355,6 +1409,8 @@
     if (!state.pages.length) return;
     const base = typeof state.zoomMode === 'number' ? state.zoomMode : state.scale;
     state.zoomMode = clamp(Math.round((base + delta) * 10) / 10, MIN_ZOOM, MAX_ZOOM);
+    prefs.zoomMode = state.zoomMode;
+    savePrefs();
     updateViewModeButtons();
     applyZoom();
   }

@@ -1,0 +1,14 @@
+{
+  "name": "moyue-release",
+  "private": true,
+  "version": "1.4.0",
+  "description": "墨阅 — Markdown 阅读器发布构建工具",
+  "scripts": {
+    "build:release": "node build_release.mjs"
+  },
+  "devDependencies": {
+    "clean-css": "^5.3.3",
+    "html-minifier-terser": "^7.2.0",
+    "terser": "^5.37.0"
+  }
+}
