@@ -53,7 +53,7 @@ npm run build:mac
 
 产物：`src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg`
 
-已构建并发布：`Moyue-1.3.0-macOS-universal.dmg`（约 5.8 MB，Universal 二进制）。macOS 打印通过 Tauri 原生 `WebviewWindow::print()` 命令调用 WKWebView 打印。版本未做 Apple 签名/公证，首次打开需右键“打开”，或：
+已构建并发布：`Moyue-1.4.0-macOS-universal.dmg`（约 5.6 MB，Universal 二进制）。macOS 打印通过 Tauri 原生 `WebviewWindow::print()` 命令调用 WKWebView 打印。版本未做 Apple 签名/公证，首次打开需右键“打开”，或：
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/墨阅.app
@@ -61,10 +61,12 @@ xattr -dr com.apple.quarantine /Applications/墨阅.app
 
 ## 已验证（2026-11-25 / 11-27）
 
-- Windows：GitHub Actions `build-tauri-windows` 在 `windows-latest` 构建成功；便携版 8,971,776 字节（约 9.0 MB）、NSIS 安装包 1,961,789 字节（约 2.0 MB）；本地磁盘启动、窗口标题「墨阅」、三档模式与 localStorage 偏好通过 WebView2 CDP 验证。
-- macOS：GitHub Actions `build-tauri-macos` 在 `macos-latest` 构建成功；DMG 5,794,299 字节，内含 Universal Mach-O（x86_64 + arm64）；未在实体 Mac 上运行验证。
+- Windows：GitHub Actions `build-tauri-windows` 在 `windows-latest` 构建成功；1.4.0 便携版约 8.7 MB、NSIS 安装包约 1.9 MB；本地磁盘启动、窗口标题「墨阅」、三档模式与 localStorage 偏好通过 WebView2 CDP 验证。
+- macOS：GitHub Actions `build-tauri-macos` 在 `macos-latest` 构建成功；1.4.0 DMG 约 5.6 MB，含 Universal Mach-O（x86_64 + arm64）；未在实体 Mac 上运行验证。
+- 窗口尺寸：关闭/缩放时保存逻辑宽高到应用配置目录 `window-size.json`，启动时恢复；范围限制 1024–4096 × 700–3000。
+- 阅读偏好：缩放模式/手动比例、侧栏收起、页面/大纲标签由前端 localStorage 保存。
 - 重要：**不要直接从网络映射盘（如 `P:`）运行 Windows 便携 exe**；WebView2 不支持该运行方式。复制到本地磁盘/下载目录，或使用安装包安装到 `%LOCALAPPDATA%`。
-- 发布地址：https://github.com/bundur163/moyue/releases/tag/v1.3.0
+- 发布地址：https://github.com/bundur163/moyue/releases/tag/v1.4.0
 
 ## 与 Electron 版的差异
 

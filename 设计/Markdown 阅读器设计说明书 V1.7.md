@@ -254,7 +254,7 @@ mdviewer/
   - `sidebarMode` 记录 `pages`/`outline` 标签；
 - 打开新文件时先 `resetReader()`，再 `applyPrefs()`，因此会自动恢复上次比例、收起状态和标签；
 - 兼容 v1 键 `moyue.view-mode.v1`，只迁移三档模式；
-- Tauri 桌面窗口：`window-size.json` 存于应用配置目录，关闭窗口时保存逻辑宽高；启动时读取并限制在 1024–4096 × 700–3000；
+- Tauri 桌面窗口：`window-size.json` 存于应用配置目录，窗口缩放/关闭时保存逻辑宽高；启动时读取并限制在 1024–4096 × 700–3000；
 - 清理站点数据/应用配置会恢复默认偏好。
 
 ## 6. 搜索设计

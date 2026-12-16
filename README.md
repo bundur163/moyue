@@ -11,14 +11,14 @@
 任选一种：
 
 - **Windows 桌面版（Tauri / WebView2，推荐）**：
-  - [Moyue-1.4.0-Windows-x64.exe](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-1.4.0-Windows-x64.exe)：单文件便携版，约 9.0 MB，需要系统 WebView2 Runtime（Win10/11 通常已随 Edge 安装）
-  - [Moyue-1.4.0-Windows-x64-setup.exe](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-1.4.0-Windows-x64-setup.exe)：当前用户安装包，约 2.0 MB，安装时按需引导 WebView2
+  - [Moyue-1.4.0-Windows-x64.exe](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-1.4.0-Windows-x64.exe)：单文件便携版，约 8.7 MB，需要系统 WebView2 Runtime（Win10/11 通常已随 Edge 安装）
+  - [Moyue-1.4.0-Windows-x64-setup.exe](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-1.4.0-Windows-x64-setup.exe)：当前用户安装包，约 1.9 MB，安装时按需引导 WebView2
   - 便携版请放在本地磁盘运行；不要把 exe 直接放在网络映射盘（如 `P:`），WebView2 用户数据目录不支持网络盘
 - **macOS 桌面版（Tauri / WKWebView，Universal）**：
-  - [Moyue-1.4.0-macOS-universal.dmg](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-1.4.0-macOS-universal.dmg)：约 5.8 MB，同时支持 Apple Silicon 与 Intel
+  - [Moyue-1.4.0-macOS-universal.dmg](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-1.4.0-macOS-universal.dmg)：约 5.6 MB，同时支持 Apple Silicon 与 Intel
   - 未签名/未公证；首次打开请右键“打开”，或执行 `xattr -dr com.apple.quarantine /Applications/墨阅.app`
-- **发布版单文件（混淆压缩）**：[墨阅Markdown阅读器.html](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-Markdown-Reader.html)（约 106 KB，Terser 混淆 + CSS/HTML 压缩，已署名开发者 Bundur 与版权声明；GitHub 资产名为 ASCII，下载后可重命名为 `墨阅Markdown阅读器.html`）
-- **开发版单文件**：`Markdown阅读器.html`（约 141 KB，未压缩，便于调试）；
+- **发布版单文件（混淆压缩）**：[墨阅Markdown阅读器.html](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-Markdown-Reader.html)（约 107 KB，Terser 混淆 + CSS/HTML 压缩；示例文档末尾落款 栋哥；GitHub 资产名为 ASCII，下载后可重命名为 `墨阅Markdown阅读器.html`）
+- **开发版单文件**：`Markdown阅读器.html`（约 142 KB，未压缩，便于调试）；
 - **源码版**：`index.html`（需要同目录的 `assets/` 与 `vendor/`）。
 
 > 旧的 Electron Windows/macOS 产物已清理，不再发布；当前只保留 Tauri 版本。
@@ -40,7 +40,7 @@
 
 ![打印版式](测试/截图/09-打印版式.png)
 
-Windows Tauri 桌面版（1440×960，整页模式）：
+Windows Tauri 桌面版（默认 1440×960，整页模式）：
 
 ![Tauri Windows](测试/截图/12-tauri-windows.png)
 
@@ -145,7 +145,7 @@ mdviewer/
 - **缩放**：整页 / 满宽 / 1:1 三种模式；`ResizeObserver` 在整页和满宽模式下自动重算；手动 ± 不覆盖已保存的显示偏好；连续布局会同步重排每一页。
 - **单文件打包**：`build_single.py` 将 CSS、marked、app.js 与许可证内联，产出可直接分发的 HTML。
 - **打印**：把全部逻辑页克隆进隐藏的 `.print-root`，用 `@media print` 切换为 A4 纸张；每页一张纸，工具栏/侧栏/搜索高亮不进入打印稿；Tauri/WebView2 与浏览器都用 `window.print()` 调起系统打印。
-- **桌面壳**：Tauri 用系统 WebView（Windows WebView2、macOS WKWebView），只做窗口与页面承载；阅读器 HTML 原样加载。Windows 单文件约 9.0 MB，macOS Universal DMG 约 5.8 MB；Electron v1.2.0 保留为备用。
+- **桌面壳**：Tauri 用系统 WebView（Windows WebView2、macOS WKWebView），只做窗口与页面承载；阅读器 HTML 原样加载。Windows 单文件约 8.7 MB，安装包约 1.9 MB，macOS Universal DMG 约 5.6 MB；Electron v1.2.0 保留为历史参考。
 
 ## 测试
 
