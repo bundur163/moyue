@@ -190,7 +190,9 @@
   <div class="file-drawer-tabs" id="fileDrawerTabs" role="tablist" hidden>
     <button class="file-drawer-tab active" id="drawerTabFiles" type="button" role="tab" aria-selected="true">本目录</button>
     <button class="file-drawer-tab" id="drawerTabHistory" type="button" role="tab" aria-selected="false">历史记录</button>
-    <button class="file-drawer-clear" id="clearHistoryBtn" type="button" title="清空历史浏览记录" hidden>清空</button>
+    <button class="file-drawer-clear" id="clearHistoryBtn" type="button" title="清空历史浏览记录" aria-label="清空历史浏览记录" hidden>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v6M14 11v6"></path></svg>
+    </button>
   </div>
   <div class="file-drawer-body" id="fileDrawerBody"></div>
 </aside>

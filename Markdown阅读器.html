@@ -938,6 +938,19 @@ body.dragging .empty-card {
   color: #9b8f7c;
   font: 12px/1 sans-serif;
   cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s ease, visibility 0.15s ease;
+}
+
+.file-card:hover .file-card-delete,
+.file-card:focus-within .file-card-delete {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (hover: none) {
+  .file-card-delete { opacity: 1; visibility: visible; }
 }
 
 .file-card-delete:hover { background: #f3e7df; color: #a34a36; border-color: #d8b9ad; }
@@ -945,16 +958,23 @@ body.dragging .empty-card {
 .file-drawer-clear {
   margin-left: auto;
   align-self: center;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
+  border-radius: 6px;
   background: transparent;
-  padding: 4px 6px;
+  padding: 0;
   color: #a19889;
   cursor: pointer;
   font: inherit;
   font-size: 10.5px;
 }
 
-.file-drawer-clear:hover { color: #a34a36; }
+.file-drawer-clear:hover { color: #a34a36; background: #f3e7df; }
+.file-drawer-clear .icon { width: 14px; height: 14px; }
 
 /* 右侧文件抽屉 */
 .file-drawer-mask {
@@ -1748,7 +1768,9 @@ body.dragging .drop-overlay { display: flex; }
   <div class="file-drawer-tabs" id="fileDrawerTabs" role="tablist" hidden>
     <button class="file-drawer-tab active" id="drawerTabFiles" type="button" role="tab" aria-selected="true">本目录</button>
     <button class="file-drawer-tab" id="drawerTabHistory" type="button" role="tab" aria-selected="false">历史记录</button>
-    <button class="file-drawer-clear" id="clearHistoryBtn" type="button" title="清空历史浏览记录" hidden>清空</button>
+    <button class="file-drawer-clear" id="clearHistoryBtn" type="button" title="清空历史浏览记录" aria-label="清空历史浏览记录" hidden>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v6M14 11v6"></path></svg>
+    </button>
   </div>
   <div class="file-drawer-body" id="fileDrawerBody"></div>
 </aside>
@@ -3924,6 +3946,15 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     return raw || '本目录';
   }
 
+  function currentDirectoryPath() {
+    // 使用 HTML 所在目录的完整路径做 key；等价于按 pathname 的 MD5 隔离目录缓存。
+    return location.pathname.replace(/[^/]*$/, '');
+  }
+
+  function directoryCacheKey() {
+    return 'dir:' + currentDirectoryPath();
+  }
+
   function closeFileDrawer() {
     if (!state.drawerOpen) return;
     state.drawerOpen = false;
@@ -3963,8 +3994,16 @@ if(__exports != exports)module.exports = exports;return module.exports}));
   }
 
   function handleOpenMenuButton() {
-    if (state.drawerOpen) closeFileDrawer();
-    else openFileDrawer();
+    if (state.drawerOpen) {
+      closeFileDrawer();
+      return;
+    }
+    // 新目录且没有历史时，箭头按钮执行主按钮的打开文件功能。
+    if (!state.directoryFiles.length && !state.history.length) {
+      el.fileInput.click();
+      return;
+    }
+    openFileDrawer();
   }
 
   function setDrawerTab(tab) {
@@ -4195,7 +4234,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
       const db = await openDirectoryDatabase();
       return await new Promise((resolve, reject) => {
         const tx = db.transaction(DIR_STORE_NAME, 'readonly');
-        const request = tx.objectStore(DIR_STORE_NAME).get(DIR_HANDLE_KEY);
+        const request = tx.objectStore(DIR_STORE_NAME).get(directoryCacheKey());
         request.onsuccess = () => resolve(request.result || null);
         request.onerror = () => reject(request.error);
       });
@@ -4211,9 +4250,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         const tx = db.transaction(DIR_STORE_NAME, 'readwrite');
         tx.objectStore(DIR_STORE_NAME).put({
           handle,
-          path: location.pathname,
+          path: currentDirectoryPath(),
+          href: location.href,
           name: handle.name
-        }, DIR_HANDLE_KEY);
+        }, directoryCacheKey());
         tx.oncomplete = resolve;
         tx.onerror = () => reject(tx.error);
       });
@@ -4264,10 +4304,9 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     el.authDirBtn.hidden = false;
     if (supportsPicker) {
       const stored = await loadStoredDirectoryHandle();
-      const handle = stored && stored.handle ? stored.handle : stored;
-      const savedPath = stored && stored.path ? stored.path : '';
-      // 只在同一个 HTML 目录恢复旧句柄；复制到其它目录时必须使用当前目录。
-      if (handle && (!savedPath || savedPath === location.pathname)) {
+      const handle = stored && stored.handle ? stored.handle : null;
+      // 只按当前目录 key 取句柄；旧版没有 path 的 raw handle 一律不恢复，避免串目录。
+      if (handle && stored.path === currentDirectoryPath()) {
         try {
           const permission = await handle.queryPermission({ mode: 'read' });
           if (permission === 'granted') {

@@ -1414,6 +1414,23 @@ async function runTests() {
   check('清空按钮清空全部历史记录', clearedHistory.count === 0 &&
     clearedHistory.stored === 0 && clearedHistory.clearHidden === true,
     JSON.stringify(clearedHistory));
+
+  const arrowFallback = await evaluate(`(() => {
+    const savedFiles = MDV.state.directoryFiles;
+    const savedHistory = MDV.state.history;
+    MDV.state.directoryFiles = [];
+    MDV.state.history = [];
+    document.getElementById('openMenuBtn').click();
+    const result = {
+      drawerOpen: MDV.state.drawerOpen,
+      arrowActive: document.getElementById('openMenuBtn').classList.contains('active')
+    };
+    MDV.state.directoryFiles = savedFiles;
+    MDV.state.history = savedHistory;
+    return result;
+  })()`);
+  check('无目录文件且无历史时箭头执行打开文件', arrowFallback.drawerOpen === false &&
+    arrowFallback.arrowActive === false, JSON.stringify(arrowFallback));
 }
 
 async function main() {

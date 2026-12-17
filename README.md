@@ -17,8 +17,8 @@
 - **macOS 桌面版（Tauri / WKWebView，Universal）**：
   - [Moyue-1.4.0-macOS-universal.dmg](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-1.4.0-macOS-universal.dmg)：约 5.6 MB，同时支持 Apple Silicon 与 Intel
   - 未签名/未公证；首次打开请右键“打开”，或执行 `xattr -dr com.apple.quarantine /Applications/墨阅.app`
-- **发布版单文件（混淆压缩）**：[墨阅Markdown阅读器.html](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-Markdown-Reader.html)（约 123 KB，含本目录文件、拆分箭头、历史记录与上次阅读位置；GitHub 资产名为 ASCII，下载后可重命名为 `墨阅Markdown阅读器.html`）
-- **开发版单文件**：`Markdown阅读器.html`（约 168 KB，未压缩，便于调试）；
+- **发布版单文件（混淆压缩）**：[墨阅Markdown阅读器.html](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-Markdown-Reader.html)（约 124 KB，含本目录文件、拆分箭头、跨目录历史、删除/清空与上次阅读位置；GitHub 资产名为 ASCII，下载后可重命名为 `墨阅Markdown阅读器.html`）
+- **开发版单文件**：`Markdown阅读器.html`（约 169 KB，未压缩，便于调试）；
 - **源码版**：`index.html`（需要同目录的 `assets/` 与 `vendor/`）。
 
 > 旧的 Electron Windows/macOS 产物已清理，不再发布；当前只保留 Tauri 版本。
@@ -163,7 +163,7 @@ node build_release.mjs
 node 测试/test_reader.mjs
 ```
 
-最近一次结果：**105 / 105 通过**，覆盖空状态、分页、缩略图、搜索、高亮、复制、翻页、缩放、侧栏、偏好记忆、本目录文件、拆分箭头、右侧文件抽屉、历史删除/清空、历史位置、真实文件选择、GB18030、超长代码块拆分、超高块兜底、安全清洗、空白文档、单文件版、文档大纲、连续滚动、滚轮翻页、打印版式、三档显示模式与混淆发布版。详见 [`测试/测试记录.md`](测试/测试记录.md)。
+最近一次结果：**106 / 106 通过**，覆盖空状态、分页、缩略图、搜索、高亮、复制、翻页、缩放、侧栏、偏好记忆、本目录文件、拆分箭头、右侧文件抽屉、历史删除/清空、历史位置、真实文件选择、GB18030、超长代码块拆分、超高块兜底、安全清洗、空白文档、单文件版、文档大纲、连续滚动、滚轮翻页、打印版式、三档显示模式与混淆发布版。详见 [`测试/测试记录.md`](测试/测试记录.md)。
 
 ## 已知限制
 
@@ -175,8 +175,9 @@ node 测试/test_reader.mjs
 - 连续纸面会把所有页面同时挂载，超大文档（数百页）建议使用单页模式；页脚页码在连续滚动中仍会重复出现；
 - 单页滚轮翻页有 800ms 冷却，触控板快速惯性滚动可能只翻一页；
 - 打印依赖浏览器打印对话框；建议选择 A4、关闭浏览器页眉页脚，并在打印预览确认背景图形；
-- 单文件版列同级 `.md` 文件受浏览器安全限制：默认 `file://` 双击打开时需点一次「加载本目录」授权；授权后会自动记录目录句柄并尽量在下次打开时自动恢复。使用 `--allow-file-access-from-files` 的 Chromium 或本地 HTTP 目录列表时可自动显示；
-- 历史阅读位置保存在当前浏览器的 localStorage 中，清理站点数据会丢失；
+- 单文件版列同级 `.md` 文件受浏览器安全限制：默认 `file://` 双击打开时需点一次「加载本目录」授权；使用 `--allow-file-access-from-files` 的 Chromium 或本地 HTTP 目录列表时可自动显示；
+- 目录句柄按当前 HTML 所在目录路径隔离保存（等价于 pathname MD5 key）；复制到其它目录打开时不会复用旧目录句柄，需对当前目录重新授权；
+- 历史阅读记录使用全局 localStorage key，可跨目录显示；清理站点数据会丢失；
 - 历史阅读位置按文件名记录；浏览器无法访问文件时需重新选择同名文件才能恢复页码；
 - 不做批注与编辑。
 
@@ -188,7 +189,7 @@ node 测试/test_reader.mjs
 - [工作日志 2026-11-27](日志/2026-11-27.md)：产物清理与 macOS Universal 版
 - [工作日志 2026-12-16](日志/2026-12-16.md)：1.4.0 偏好记忆、窗口尺寸与混淆发布版
 - [工作日志 2026-12-17](日志/2026-12-17.md)：单文件版本目录文件、抽屉与历史位置
-- [测试记录](测试/测试记录.md)：105 项自动化验收与截图索引
+- [测试记录](测试/测试记录.md)：106 项自动化验收与截图索引
 - [工作规则](工作规则.md)：本项目的目录、日志与交付规范
 
 ## 版权与署名

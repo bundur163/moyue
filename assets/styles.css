@@ -920,6 +920,19 @@ body.dragging .empty-card {
   color: #9b8f7c;
   font: 12px/1 sans-serif;
   cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s ease, visibility 0.15s ease;
+}
+
+.file-card:hover .file-card-delete,
+.file-card:focus-within .file-card-delete {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (hover: none) {
+  .file-card-delete { opacity: 1; visibility: visible; }
 }
 
 .file-card-delete:hover { background: #f3e7df; color: #a34a36; border-color: #d8b9ad; }
@@ -927,16 +940,23 @@ body.dragging .empty-card {
 .file-drawer-clear {
   margin-left: auto;
   align-self: center;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
+  border-radius: 6px;
   background: transparent;
-  padding: 4px 6px;
+  padding: 0;
   color: #a19889;
   cursor: pointer;
   font: inherit;
   font-size: 10.5px;
 }
 
-.file-drawer-clear:hover { color: #a34a36; }
+.file-drawer-clear:hover { color: #a34a36; background: #f3e7df; }
+.file-drawer-clear .icon { width: 14px; height: 14px; }
 
 /* 右侧文件抽屉 */
 .file-drawer-mask {

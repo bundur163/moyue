@@ -1970,6 +1970,15 @@
     return raw || '本目录';
   }
 
+  function currentDirectoryPath() {
+    // 使用 HTML 所在目录的完整路径做 key；等价于按 pathname 的 MD5 隔离目录缓存。
+    return location.pathname.replace(/[^/]*$/, '');
+  }
+
+  function directoryCacheKey() {
+    return 'dir:' + currentDirectoryPath();
+  }
+
   function closeFileDrawer() {
     if (!state.drawerOpen) return;
     state.drawerOpen = false;
@@ -2009,8 +2018,16 @@
   }
 
   function handleOpenMenuButton() {
-    if (state.drawerOpen) closeFileDrawer();
-    else openFileDrawer();
+    if (state.drawerOpen) {
+      closeFileDrawer();
+      return;
+    }
+    // 新目录且没有历史时，箭头按钮执行主按钮的打开文件功能。
+    if (!state.directoryFiles.length && !state.history.length) {
+      el.fileInput.click();
+      return;
+    }
+    openFileDrawer();
   }
 
   function setDrawerTab(tab) {
@@ -2241,7 +2258,7 @@
       const db = await openDirectoryDatabase();
       return await new Promise((resolve, reject) => {
         const tx = db.transaction(DIR_STORE_NAME, 'readonly');
-        const request = tx.objectStore(DIR_STORE_NAME).get(DIR_HANDLE_KEY);
+        const request = tx.objectStore(DIR_STORE_NAME).get(directoryCacheKey());
         request.onsuccess = () => resolve(request.result || null);
         request.onerror = () => reject(request.error);
       });
@@ -2257,9 +2274,10 @@
         const tx = db.transaction(DIR_STORE_NAME, 'readwrite');
         tx.objectStore(DIR_STORE_NAME).put({
           handle,
-          path: location.pathname,
+          path: currentDirectoryPath(),
+          href: location.href,
           name: handle.name
-        }, DIR_HANDLE_KEY);
+        }, directoryCacheKey());
         tx.oncomplete = resolve;
         tx.onerror = () => reject(tx.error);
       });
@@ -2310,10 +2328,9 @@
     el.authDirBtn.hidden = false;
     if (supportsPicker) {
       const stored = await loadStoredDirectoryHandle();
-      const handle = stored && stored.handle ? stored.handle : stored;
-      const savedPath = stored && stored.path ? stored.path : '';
-      // 只在同一个 HTML 目录恢复旧句柄；复制到其它目录时必须使用当前目录。
-      if (handle && (!savedPath || savedPath === location.pathname)) {
+      const handle = stored && stored.handle ? stored.handle : null;
+      // 只按当前目录 key 取句柄；旧版没有 path 的 raw handle 一律不恢复，避免串目录。
+      if (handle && stored.path === currentDirectoryPath()) {
         try {
           const permission = await handle.queryPermission({ mode: 'read' });
           if (permission === 'granted') {
