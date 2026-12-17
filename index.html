@@ -96,10 +96,15 @@
     </button>
   </div>
 
-  <button class="btn btn-open" id="openBtn" type="button">
-    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5A1.5 1.5 0 015.5 6H9l2 2.5h7.5A1.5 1.5 0 0120 10v8a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18z"></path></svg>
-    <span>打开文件</span>
-  </button>
+  <div class="open-split" role="group" aria-label="打开">
+    <button class="btn btn-open" id="openBtn" type="button" title="打开本地 Markdown 文件">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5A1.5 1.5 0 015.5 6H9l2 2.5h7.5A1.5 1.5 0 0120 10v8a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18z"></path></svg>
+      <span>打开文件</span>
+    </button>
+    <button class="btn btn-open-arrow" id="openMenuBtn" type="button" title="本目录文档与历史记录" aria-label="本目录文档与历史记录">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>
+    </button>
+  </div>
   <input type="file" id="fileInput" accept=".md,.markdown,.mdown,.mkd,.txt,text/markdown,text/plain" hidden>
   <input type="file" id="dirInput" webkitdirectory multiple hidden>
 </header>
@@ -185,6 +190,7 @@
   <div class="file-drawer-tabs" id="fileDrawerTabs" role="tablist" hidden>
     <button class="file-drawer-tab active" id="drawerTabFiles" type="button" role="tab" aria-selected="true">本目录</button>
     <button class="file-drawer-tab" id="drawerTabHistory" type="button" role="tab" aria-selected="false">历史记录</button>
+    <button class="file-drawer-clear" id="clearHistoryBtn" type="button" title="清空历史浏览记录" hidden>清空</button>
   </div>
   <div class="file-drawer-body" id="fileDrawerBody"></div>
 </aside>

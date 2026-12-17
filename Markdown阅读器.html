@@ -366,12 +366,44 @@ body.is-empty .doc-badge { display: none; }
 
 .btn-open {
   flex: none;
-  margin-left: 2px;
   background: #2b2a26;
   color: #faf7f0;
 }
 
 .btn-open:hover { background: #3d3a33; }
+
+.open-split {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  margin-left: 2px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.open-split .btn-open {
+  margin-left: 0;
+  border-radius: 8px 0 0 8px;
+}
+
+.btn-open-arrow {
+  width: 30px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 0 8px 8px 0;
+  background: #2b2a26;
+  color: #faf7f0;
+  cursor: pointer;
+}
+
+.btn-open-arrow:hover,
+.btn-open-arrow.active { background: #3d3a33; }
+.btn-open-arrow .icon { width: 13px; height: 13px; }
 
 .btn-print {
   flex: none;
@@ -812,6 +844,7 @@ body.dragging .empty-card {
 .file-strip:hover::-webkit-scrollbar-thumb { background: #c8bdab; }
 
 .file-card {
+  position: relative;
   flex: 0 0 112px;
   min-width: 0;
   display: flex;
@@ -828,6 +861,8 @@ body.dragging .empty-card {
   font: inherit;
   transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
 }
+
+.file-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .file-card:hover {
   border-color: #b9a98f;
@@ -885,6 +920,41 @@ body.dragging .empty-card {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+.file-card-delete {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  z-index: 2;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid #e0d7c8;
+  border-radius: 50%;
+  background: #fffdf8;
+  color: #9b8f7c;
+  font: 12px/1 sans-serif;
+  cursor: pointer;
+}
+
+.file-card-delete:hover { background: #f3e7df; color: #a34a36; border-color: #d8b9ad; }
+
+.file-drawer-clear {
+  margin-left: auto;
+  align-self: center;
+  border: 0;
+  background: transparent;
+  padding: 4px 6px;
+  color: #a19889;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10.5px;
+}
+
+.file-drawer-clear:hover { color: #a34a36; }
 
 /* 右侧文件抽屉 */
 .file-drawer-mask {
@@ -1584,10 +1654,15 @@ body.dragging .drop-overlay { display: flex; }
     </button>
   </div>
 
-  <button class="btn btn-open" id="openBtn" type="button">
-    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5A1.5 1.5 0 015.5 6H9l2 2.5h7.5A1.5 1.5 0 0120 10v8a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18z"></path></svg>
-    <span>打开文件</span>
-  </button>
+  <div class="open-split" role="group" aria-label="打开">
+    <button class="btn btn-open" id="openBtn" type="button" title="打开本地 Markdown 文件">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5A1.5 1.5 0 015.5 6H9l2 2.5h7.5A1.5 1.5 0 0120 10v8a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18z"></path></svg>
+      <span>打开文件</span>
+    </button>
+    <button class="btn btn-open-arrow" id="openMenuBtn" type="button" title="本目录文档与历史记录" aria-label="本目录文档与历史记录">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg>
+    </button>
+  </div>
   <input type="file" id="fileInput" accept=".md,.markdown,.mdown,.mkd,.txt,text/markdown,text/plain" hidden>
   <input type="file" id="dirInput" webkitdirectory multiple hidden>
 </header>
@@ -1673,6 +1748,7 @@ body.dragging .drop-overlay { display: flex; }
   <div class="file-drawer-tabs" id="fileDrawerTabs" role="tablist" hidden>
     <button class="file-drawer-tab active" id="drawerTabFiles" type="button" role="tab" aria-selected="true">本目录</button>
     <button class="file-drawer-tab" id="drawerTabHistory" type="button" role="tab" aria-selected="false">历史记录</button>
+    <button class="file-drawer-clear" id="clearHistoryBtn" type="button" title="清空历史浏览记录" hidden>清空</button>
   </div>
   <div class="file-drawer-body" id="fileDrawerBody"></div>
 </aside>
@@ -1896,6 +1972,11 @@ if(__exports != exports)module.exports = exports;return module.exports}));
   const PREFS_KEY = 'moyue.prefs.v2';
   const LEGACY_VIEW_KEY = 'moyue.view-mode.v1';
   const APP_TITLE = '墨阅 — Markdown 阅读器';
+  const HISTORY_KEY = 'moyue.read-history.v1';
+  const DIR_DB_NAME = 'moyue-directory';
+  const DIR_STORE_NAME = 'handles';
+  const DIR_HANDLE_KEY = 'last';
+  let directoryHandle = null;
 
   const state = {
     ready: false,
@@ -1976,10 +2057,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
       'searchCount', 'searchPrev', 'searchNext', 'searchClear', 'prevPage',
       'nextPage', 'pageInput', 'pageTotal', 'zoomOut', 'zoomIn', 'zoomLabel',
       'modeWidth', 'modeActual', 'modePage',
-      'openBtn', 'fileInput', 'dirInput', 'emptyOpenBtn', 'demoBtn', 'authDirBtn', 'sidebar',
+      'openBtn', 'openMenuBtn', 'fileInput', 'dirInput', 'emptyOpenBtn', 'demoBtn', 'authDirBtn', 'sidebar',
       'homeDirShelf', 'homeDirMeta', 'homeFileStrip',
       'fileDrawer', 'fileDrawerMask', 'closeFileDrawer', 'fileDrawerTabs',
-      'drawerTabFiles', 'drawerTabHistory', 'fileDrawerSub', 'fileDrawerBody',
+      'drawerTabFiles', 'drawerTabHistory', 'clearHistoryBtn', 'fileDrawerSub', 'fileDrawerBody',
       'sidebarCount', 'thumbs', 'outline', 'tabPages', 'tabOutline',
       'collapseSidebar', 'expandSidebar', 'stage', 'stageScroll', 'stageInner',
       'emptyState', 'dropCard', 'pageFrame', 'pageZoom', 'continuousStack',
@@ -2009,6 +2090,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     const pickFile = () => el.fileInput.click();
 
     el.openBtn.addEventListener('click', handleOpenButton);
+    el.openMenuBtn.addEventListener('click', handleOpenMenuButton);
     el.emptyOpenBtn.addEventListener('click', pickFile);
     el.fileInput.addEventListener('change', () => {
       const file = el.fileInput.files && el.fileInput.files[0];
@@ -2024,6 +2106,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     el.fileDrawerMask.addEventListener('click', closeFileDrawer);
     el.drawerTabFiles.addEventListener('click', () => setDrawerTab('files'));
     el.drawerTabHistory.addEventListener('click', () => setDrawerTab('history'));
+    el.clearHistoryBtn.addEventListener('click', clearHistory);
 
     el.demoBtn.addEventListener('click', () => {
       const demo = getDemoSource();
@@ -3788,12 +3871,6 @@ if(__exports != exports)module.exports = exports;return module.exports}));
      本目录文件、历史记录与右侧文件抽屉
      ------------------------------------------------------------------------ */
 
-  const HISTORY_KEY = 'moyue.read-history.v1';
-  const DIR_DB_NAME = 'moyue-directory';
-  const DIR_STORE_NAME = 'handles';
-  const DIR_HANDLE_KEY = 'last';
-  let directoryHandle = null;
-
   function isMarkdownFile(name) {
     return /\.(md|markdown)$/i.test(String(name || ''));
   }
@@ -3852,8 +3929,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     state.drawerOpen = false;
     el.fileDrawer.classList.remove('open');
     el.fileDrawerMask.classList.remove('open');
-    el.openBtn.querySelector('span').textContent = '打开文件';
-    el.openBtn.title = '';
+    el.openMenuBtn.classList.remove('active');
     window.setTimeout(() => {
       if (!state.drawerOpen) {
         el.fileDrawer.hidden = true;
@@ -3864,7 +3940,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
   function openFileDrawer() {
     if (!state.directoryFiles.length && !state.history.length) {
-      el.fileInput.click();
+      toast('当前目录没有 Markdown 文件，也没有历史记录');
       return;
     }
     if (!state.directoryFiles.length) state.drawerTab = 'history';
@@ -3878,18 +3954,17 @@ if(__exports != exports)module.exports = exports;return module.exports}));
       el.fileDrawer.classList.add('open');
       el.fileDrawerMask.classList.add('open');
     });
-    el.openBtn.querySelector('span').textContent = '浏览...';
-    el.openBtn.title = '浏览本地文件';
+    el.openMenuBtn.classList.add('active');
   }
 
   function handleOpenButton() {
-    if (state.drawerOpen) {
-      closeFileDrawer();
-      el.fileInput.click();
-      return;
-    }
-    if (state.directoryFiles.length || state.history.length) openFileDrawer();
-    else el.fileInput.click();
+    if (state.drawerOpen) closeFileDrawer();
+    el.fileInput.click();
+  }
+
+  function handleOpenMenuButton() {
+    if (state.drawerOpen) closeFileDrawer();
+    else openFileDrawer();
   }
 
   function setDrawerTab(tab) {
@@ -3904,10 +3979,11 @@ if(__exports != exports)module.exports = exports;return module.exports}));
   }
 
   function createFileCard(entry, options = {}) {
-    const card = document.createElement('button');
-    card.type = 'button';
+    const card = document.createElement('div');
     card.className = 'file-card';
     card.title = entry.name;
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
 
     const thumb = document.createElement('span');
     thumb.className = 'file-thumb';
@@ -3932,11 +4008,53 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     }
 
     card.append(thumb, name, meta);
+    if (options.history) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'file-card-delete';
+      remove.title = '删除这条历史记录';
+      remove.setAttribute('aria-label', '删除历史记录：' + entry.name);
+      remove.textContent = '×';
+      remove.addEventListener('click', (event) => {
+        event.stopPropagation();
+        removeHistoryEntry(entry.name);
+      });
+      card.appendChild(remove);
+    }
     card.addEventListener('click', () => {
       if (options.history) openHistoryEntry(entry);
       else openDirectoryEntry(entry);
     });
+    card.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      if (options.history) openHistoryEntry(entry);
+      else openDirectoryEntry(entry);
+    });
     return card;
+  }
+
+  function removeHistoryEntry(name) {
+    state.history = state.history.filter((item) => item.name !== name);
+    saveHistory();
+    if (state.drawerOpen) {
+      if (!state.history.length && !state.directoryFiles.length) closeFileDrawer();
+      else renderFileDrawer();
+    }
+  }
+
+  function clearHistory() {
+    if (!state.history.length) return;
+    if (!window.confirm('确定清空全部历史浏览记录吗？此操作不可恢复。')) return;
+    state.history = [];
+    saveHistory();
+    if (state.drawerOpen) {
+      if (!state.directoryFiles.length) closeFileDrawer();
+      else {
+        state.drawerTab = 'files';
+        renderFileDrawer();
+      }
+    }
   }
 
   function renderHomeDirectory() {
@@ -3959,6 +4077,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     el.fileDrawerTabs.hidden = !hasFiles && !hasHistory;
     el.drawerTabFiles.hidden = !hasFiles;
     el.drawerTabHistory.hidden = !hasHistory;
+    el.clearHistoryBtn.hidden = !hasHistory;
     el.drawerTabFiles.classList.toggle('active', state.drawerTab === 'files');
     el.drawerTabHistory.classList.toggle('active', state.drawerTab === 'history');
     el.drawerTabFiles.setAttribute('aria-selected', String(state.drawerTab === 'files'));
@@ -4090,7 +4209,11 @@ if(__exports != exports)module.exports = exports;return module.exports}));
       const db = await openDirectoryDatabase();
       await new Promise((resolve, reject) => {
         const tx = db.transaction(DIR_STORE_NAME, 'readwrite');
-        tx.objectStore(DIR_STORE_NAME).put(handle, DIR_HANDLE_KEY);
+        tx.objectStore(DIR_STORE_NAME).put({
+          handle,
+          path: location.pathname,
+          name: handle.name
+        }, DIR_HANDLE_KEY);
         tx.oncomplete = resolve;
         tx.onerror = () => reject(tx.error);
       });
@@ -4140,8 +4263,11 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     // 普通 file:// 页面默认禁止 fetch 目录；先显示一次授权入口，再尝试恢复上次句柄。
     el.authDirBtn.hidden = false;
     if (supportsPicker) {
-      const handle = await loadStoredDirectoryHandle();
-      if (handle) {
+      const stored = await loadStoredDirectoryHandle();
+      const handle = stored && stored.handle ? stored.handle : stored;
+      const savedPath = stored && stored.path ? stored.path : '';
+      // 只在同一个 HTML 目录恢复旧句柄；复制到其它目录时必须使用当前目录。
+      if (handle && (!savedPath || savedPath === location.pathname)) {
         try {
           const permission = await handle.queryPermission({ mode: 'read' });
           if (permission === 'granted') {

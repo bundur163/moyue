@@ -1296,10 +1296,11 @@ async function runTests() {
   }))()`);
 
   const drawerOpened = await evaluate(`(() => {
-    document.getElementById('openBtn').click();
+    document.getElementById('openMenuBtn').click();
     return {
       open: MDV.state.drawerOpen,
       button: document.querySelector('#openBtn span')?.textContent,
+      arrowActive: document.getElementById('openMenuBtn').classList.contains('active'),
       drawerHidden: document.getElementById('fileDrawer').hidden,
       tabs: {
         files: !document.getElementById('drawerTabFiles').hidden,
@@ -1308,8 +1309,9 @@ async function runTests() {
       cards: document.querySelectorAll('#fileDrawerBody .file-card').length
     };
   })()`);
-  check('阅读模式点击打开文件拉出右侧文件抽屉',
-    drawerOpened.open === true && drawerOpened.button === '浏览...' &&
+  check('右侧箭头按钮拉出文件抽屉，主按钮保持打开文件',
+    drawerOpened.open === true && drawerOpened.button === '打开文件' &&
+    drawerOpened.arrowActive === true &&
     drawerOpened.drawerHidden === false && drawerOpened.tabs.files === true &&
     drawerOpened.tabs.history === true && drawerOpened.cards >= 2,
     JSON.stringify(drawerOpened));
@@ -1324,6 +1326,26 @@ async function runTests() {
   check('打开文件抽屉包含历史记录页签', historyTab.tab === 'history' &&
     historyTab.historyCount >= 1 && historyTab.cards >= 1,
     JSON.stringify(historyTab));
+
+  const historyDelete = await evaluate(`(() => {
+    const cards = Array.from(document.querySelectorAll('#fileDrawerBody .file-card'));
+    const target = cards.find((item) => item.title === '阅读器验收文档.md') ||
+      cards.find((item) => item.title !== 'README.md');
+    if (!target) return { skipped: true };
+    const before = MDV.state.history.length;
+    const icon = target.querySelector('.file-card-delete');
+    if (icon) icon.click();
+    return {
+      before,
+      after: MDV.state.history.length,
+      hasIcon: !!icon,
+      removed: !MDV.state.history.some((item) => item.name === target.title)
+    };
+  })()`);
+  check('历史卡片右上角删除图标可删除单条记录',
+    historyDelete.hasIcon === true && historyDelete.after === historyDelete.before - 1 &&
+    historyDelete.removed === true,
+    JSON.stringify(historyDelete));
 
   const targetPage = Math.max(0, openedDirFile.pages - 1);
   await evaluate(`MDV.goToPage(${targetPage})`);
@@ -1351,13 +1373,47 @@ async function runTests() {
     JSON.stringify({ beforeHistoryOpen, restored }));
 
   const browsed = await evaluate(`(() => {
-    document.getElementById('openBtn').click();
+    document.getElementById('openMenuBtn').click();
     const wasOpen = MDV.state.drawerOpen;
     document.getElementById('openBtn').click();
     return { wasOpen, afterClick: MDV.state.drawerOpen };
   })()`);
-  check('浏览...按钮关闭抽屉并回到文件选择', browsed.wasOpen === true &&
+  check('主按钮保持打开文件并关闭抽屉', browsed.wasOpen === true &&
     browsed.afterClick === false, JSON.stringify(browsed));
+
+  await cdp.send('Page.reload');
+  await waitFor(async () => evaluate('typeof MDV !== "undefined" && MDV.ready'), 15000, '刷新后应用启动');
+  await waitFor(async () => {
+    return evaluate(`MDV.state.history.some((item) => item.name === 'README.md')`);
+  }, 15000, '历史记录跨刷新保留');
+  const reloadedHistory = await evaluate(`(() => {
+    const item = MDV.state.history.find((entry) => entry.name === 'README.md');
+    return {
+      count: MDV.state.history.length,
+      page: item ? item.page : -1,
+      total: item ? item.total : -1,
+      stored: JSON.parse(localStorage.getItem('moyue.read-history.v1') || '[]').length
+    };
+  })()`);
+  check('历史记录跨浏览器刷新保留',
+    reloadedHistory.count >= 1 && reloadedHistory.page >= 0 && reloadedHistory.stored >= 1,
+    JSON.stringify(reloadedHistory));
+
+  const clearedHistory = await evaluate(`(() => {
+    document.getElementById('openMenuBtn').click();
+    document.getElementById('drawerTabHistory').click();
+    window.confirm = () => true;
+    document.getElementById('clearHistoryBtn').click();
+    return {
+      count: MDV.state.history.length,
+      stored: JSON.parse(localStorage.getItem('moyue.read-history.v1') || '[]').length,
+      clearHidden: document.getElementById('clearHistoryBtn').hidden,
+      tab: MDV.state.drawerTab
+    };
+  })()`);
+  check('清空按钮清空全部历史记录', clearedHistory.count === 0 &&
+    clearedHistory.stored === 0 && clearedHistory.clearHidden === true,
+    JSON.stringify(clearedHistory));
 }
 
 async function main() {
