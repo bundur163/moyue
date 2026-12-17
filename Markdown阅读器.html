@@ -1064,6 +1064,64 @@ body.dragging .empty-card {
   text-align: center;
 }
 
+.confirm-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(38, 31, 24, 0.42);
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.confirm-mask.open { opacity: 1; }
+
+.confirm-dialog {
+  width: min(390px, 100%);
+  padding: 22px 22px 18px;
+  border: 1px solid #d8cfbf;
+  border-radius: 14px;
+  background: #fffdf8;
+  box-shadow: 0 24px 80px rgba(35, 27, 17, 0.28);
+  transform: translateY(8px) scale(0.98);
+  transition: transform 0.18s ease;
+}
+
+.confirm-mask.open .confirm-dialog { transform: none; }
+
+.confirm-dialog h3 {
+  margin: 0 0 8px;
+  color: #332d24;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.confirm-dialog p {
+  margin: 0 0 18px;
+  color: #7e7464;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.btn-danger {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 9px;
+  background: #a34a36;
+  color: #fffaf4;
+  font-size: 13px;
+}
+
+.btn-danger:hover { background: #8d3d2c; }
+
 .stage-scroll {
   position: absolute;
   inset: 0;
@@ -1775,6 +1833,17 @@ body.dragging .drop-overlay { display: flex; }
   <div class="file-drawer-body" id="fileDrawerBody"></div>
 </aside>
 
+<div class="confirm-mask" id="confirmModal" hidden>
+  <div class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+    <h3 id="confirmTitle">清空历史记录</h3>
+    <p id="confirmMessage">确定清空全部历史浏览记录吗？此操作不可恢复。</p>
+    <div class="confirm-actions">
+      <button class="btn btn-ghost" id="confirmCancel" type="button">取消</button>
+      <button class="btn btn-danger" id="confirmOk" type="button">清空</button>
+    </div>
+  </div>
+</div>
+
 <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
   <div class="drop-box">
     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M8 8l4-4 4 4M4 16v3h16v-3"></path></svg>
@@ -2026,7 +2095,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     drawerTab: 'files',
     drawerOpen: false,
     fileCache: new Map(),
-    pendingHistory: null
+    pendingHistory: null,
+    sourceDir: ''
   };
 
   const PAGE = { w: 0, h: 0, contentH: 0 };
@@ -2083,6 +2153,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
       'homeDirShelf', 'homeDirMeta', 'homeFileStrip',
       'fileDrawer', 'fileDrawerMask', 'closeFileDrawer', 'fileDrawerTabs',
       'drawerTabFiles', 'drawerTabHistory', 'clearHistoryBtn', 'fileDrawerSub', 'fileDrawerBody',
+      'confirmModal', 'confirmTitle', 'confirmMessage', 'confirmCancel', 'confirmOk',
       'sidebarCount', 'thumbs', 'outline', 'tabPages', 'tabOutline',
       'collapseSidebar', 'expandSidebar', 'stage', 'stageScroll', 'stageInner',
       'emptyState', 'dropCard', 'pageFrame', 'pageZoom', 'continuousStack',
@@ -2120,7 +2191,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
       if (!file) return;
       const pending = state.pendingHistory;
       state.pendingHistory = null;
-      openFile(file, pending && pending.name === file.name ? pending.page : 0);
+      const sourceDir = pending && pending.name === file.name
+        ? (pending.sourceDir || currentDirectoryPath())
+        : currentDirectoryPath();
+      openFile(file, pending && pending.name === file.name ? pending.page : 0, { sourceDir });
     });
     el.authDirBtn.addEventListener('click', authorizeDirectory);
     el.dirInput.addEventListener('change', handleDirInputChange);
@@ -2300,9 +2374,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
      打开文件 / 解码
      ------------------------------------------------------------------------ */
 
-  async function openFile(file, page = 0) {
+  async function openFile(file, page = 0, options = {}) {
     try {
-      state.fileCache.set(file.name, file);
+      const sourceDir = options.sourceDir || currentDirectoryPath();
+      state.fileCache.set(sourceDir + '::' + file.name, file);
       setStatusHint('正在读取文件…');
       const buffer = await file.arrayBuffer();
       const text = decodeBuffer(buffer);
@@ -2311,7 +2386,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         setStatusHint('Ctrl+O 打开文件 · 拖拽文件到窗口');
         return;
       }
-      await openText(file.name || '未命名.md', text, { page });
+      await openText(file.name || '未命名.md', text, { page, sourceDir });
     } catch (error) {
       console.error(error);
       toast('打开失败：' + errorMessage(error));
@@ -2359,6 +2434,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
   async function openText(name, content, options = {}) {
     const token = ++state.token;
     state.name = name || '未命名.md';
+    state.sourceDir = options.sourceDir || currentDirectoryPath();
     resetReader();
     applyPrefs();
     setStatusHint('正在排版…');
@@ -3907,7 +3983,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
           name: item.name,
           page: Math.max(0, Math.round(Number(item.page) || 0)),
           total: Math.max(0, Math.round(Number(item.total) || 0)),
-          lastRead: Number(item.lastRead) || 0
+          lastRead: Number(item.lastRead) || 0,
+          dirPath: typeof item.dirPath === 'string' ? item.dirPath : ''
         }))
         .sort((a, b) => b.lastRead - a.lastRead)
         .slice(0, 80);
@@ -3926,14 +4003,17 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
   function recordHistory() {
     if (!state.name || !state.pages.length) return;
-    if (state.name === '示例文档.md' && !state.fileCache.has(state.name)) return;
+    if (state.name === '示例文档.md') return;
     const entry = {
       name: state.name,
       page: clamp(state.current, 0, state.pages.length - 1),
       total: state.pages.length,
-      lastRead: Date.now()
+      lastRead: Date.now(),
+      dirPath: state.sourceDir || currentDirectoryPath()
     };
-    state.history = [entry, ...state.history.filter((item) => item.name !== entry.name)].slice(0, 80);
+    state.history = [entry, ...state.history.filter((item) =>
+      !(item.name === entry.name && item.dirPath === entry.dirPath)
+    )].slice(0, 80);
     saveHistory();
     if (state.drawerOpen) renderFileDrawer();
   }
@@ -3951,8 +4031,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     return location.pathname.replace(/[^/]*$/, '');
   }
 
-  function directoryCacheKey() {
-    return 'dir:' + currentDirectoryPath();
+  function directoryCacheKey(path = currentDirectoryPath()) {
+    return 'dir:' + path;
   }
 
   function closeFileDrawer() {
@@ -4082,9 +4162,47 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     }
   }
 
-  function clearHistory() {
+  function confirmDialog(options) {
+    return new Promise((resolve) => {
+      el.confirmTitle.textContent = options.title || '请确认';
+      el.confirmMessage.textContent = options.message || '';
+      el.confirmOk.textContent = options.confirmText || '确定';
+      el.confirmCancel.textContent = options.cancelText || '取消';
+      el.confirmModal.hidden = false;
+      window.requestAnimationFrame(() => el.confirmModal.classList.add('open'));
+
+      const close = (result) => {
+        el.confirmModal.classList.remove('open');
+        document.removeEventListener('keydown', onKey, true);
+        window.setTimeout(() => {
+          if (!el.confirmModal.classList.contains('open')) el.confirmModal.hidden = true;
+        }, 160);
+        resolve(result);
+      };
+      const onKey = (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          close(false);
+        }
+      };
+      el.confirmCancel.onclick = () => close(false);
+      el.confirmOk.onclick = () => close(true);
+      el.confirmModal.onclick = (event) => {
+        if (event.target === el.confirmModal) close(false);
+      };
+      document.addEventListener('keydown', onKey, true);
+      el.confirmCancel.focus();
+    });
+  }
+
+  async function clearHistory() {
     if (!state.history.length) return;
-    if (!window.confirm('确定清空全部历史浏览记录吗？此操作不可恢复。')) return;
+    const confirmed = await confirmDialog({
+      title: '清空历史记录',
+      message: '确定清空全部历史浏览记录吗？此操作不可恢复。',
+      confirmText: '清空'
+    });
+    if (!confirmed) return;
     state.history = [];
     saveHistory();
     if (state.drawerOpen) {
@@ -4116,7 +4234,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     el.fileDrawerTabs.hidden = !hasFiles && !hasHistory;
     el.drawerTabFiles.hidden = !hasFiles;
     el.drawerTabHistory.hidden = !hasHistory;
-    el.clearHistoryBtn.hidden = !hasHistory;
+    el.clearHistoryBtn.hidden = !hasHistory || state.drawerTab !== 'history';
     el.drawerTabFiles.classList.toggle('active', state.drawerTab === 'files');
     el.drawerTabHistory.classList.toggle('active', state.drawerTab === 'history');
     el.drawerTabFiles.setAttribute('aria-selected', String(state.drawerTab === 'files'));
@@ -4229,12 +4347,12 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     });
   }
 
-  async function loadStoredDirectoryHandle() {
+  async function loadStoredDirectoryHandle(path = currentDirectoryPath()) {
     try {
       const db = await openDirectoryDatabase();
       return await new Promise((resolve, reject) => {
         const tx = db.transaction(DIR_STORE_NAME, 'readonly');
-        const request = tx.objectStore(DIR_STORE_NAME).get(directoryCacheKey());
+        const request = tx.objectStore(DIR_STORE_NAME).get(directoryCacheKey(path));
         request.onsuccess = () => resolve(request.result || null);
         request.onerror = () => reject(request.error);
       });
@@ -4344,7 +4462,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         setStatusHint('Ctrl+O 打开文件 · 拖拽文件到窗口');
         return;
       }
-      await openText(entry.name, text, { page });
+      await openText(entry.name, text, { page, sourceDir: currentDirectoryPath() });
     } catch (error) {
       console.error(error);
       toast('打开失败：' + errorMessage(error));
@@ -4353,29 +4471,42 @@ if(__exports != exports)module.exports = exports;return module.exports}));
   }
 
   async function openHistoryEntry(entry) {
-    const fromDirectory = state.directoryFiles.find((item) => item.name === entry.name);
+    const dirPath = entry.dirPath || currentDirectoryPath();
+    const fromDirectory = dirPath === currentDirectoryPath()
+      ? state.directoryFiles.find((item) => item.name === entry.name)
+      : null;
     if (fromDirectory) {
       await openDirectoryEntry(fromDirectory, entry.page);
       return;
     }
-    if (state.fileCache.has(entry.name)) {
+    const cacheKey = dirPath + '::' + entry.name;
+    if (state.fileCache.has(cacheKey)) {
       closeFileDrawer();
-      await openFile(state.fileCache.get(entry.name), entry.page);
+      await openFile(state.fileCache.get(cacheKey), entry.page, { sourceDir: dirPath });
       return;
     }
-    if (directoryHandle) {
+    // 历史文件来自已授权的目录时，复用保存的目录句柄；点击本身就是用户手势，可申请权限。
+    const stored = await loadStoredDirectoryHandle(dirPath);
+    const handle = stored && stored.handle ? stored.handle : null;
+    if (handle) {
       try {
-        const handle = await directoryHandle.getFileHandle(entry.name);
-        const file = await handle.getFile();
-        closeFileDrawer();
-        await openFile(file, entry.page);
-        return;
+        let permission = await handle.queryPermission({ mode: 'read' });
+        if (permission !== 'granted') {
+          permission = await handle.requestPermission({ mode: 'read' });
+        }
+        if (permission === 'granted') {
+          const fileHandle = await handle.getFileHandle(entry.name);
+          const file = await fileHandle.getFile();
+          closeFileDrawer();
+          await openFile(file, entry.page, { sourceDir: dirPath });
+          return;
+        }
       } catch (error) {
         /* 继续走重新选择文件 */
       }
     }
     closeFileDrawer();
-    state.pendingHistory = { name: entry.name, page: entry.page };
+    state.pendingHistory = { name: entry.name, page: entry.page, sourceDir: dirPath };
     toast('请重新选择文件：' + entry.name);
     el.fileInput.click();
   }

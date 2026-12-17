@@ -1306,6 +1306,7 @@ async function runTests() {
         files: !document.getElementById('drawerTabFiles').hidden,
         history: !document.getElementById('drawerTabHistory').hidden
       },
+      clearHidden: document.getElementById('clearHistoryBtn').hidden,
       cards: document.querySelectorAll('#fileDrawerBody .file-card').length
     };
   })()`);
@@ -1313,7 +1314,8 @@ async function runTests() {
     drawerOpened.open === true && drawerOpened.button === '打开文件' &&
     drawerOpened.arrowActive === true &&
     drawerOpened.drawerHidden === false && drawerOpened.tabs.files === true &&
-    drawerOpened.tabs.history === true && drawerOpened.cards >= 2,
+    drawerOpened.tabs.history === true && drawerOpened.clearHidden === true &&
+    drawerOpened.cards >= 2,
     JSON.stringify(drawerOpened));
   await screenshot('文件抽屉');
 
@@ -1321,10 +1323,11 @@ async function runTests() {
   const historyTab = await evaluate(`(() => ({
     tab: MDV.state.drawerTab,
     historyCount: MDV.state.history.length,
-    cards: document.querySelectorAll('#fileDrawerBody .file-card[title]').length
+    cards: document.querySelectorAll('#fileDrawerBody .file-card[title]').length,
+    clearVisible: !document.getElementById('clearHistoryBtn').hidden
   }))()`);
   check('打开文件抽屉包含历史记录页签', historyTab.tab === 'history' &&
-    historyTab.historyCount >= 1 && historyTab.cards >= 1,
+    historyTab.historyCount >= 1 && historyTab.cards >= 1 && historyTab.clearVisible === true,
     JSON.stringify(historyTab));
 
   const historyDelete = await evaluate(`(() => {
@@ -1399,18 +1402,32 @@ async function runTests() {
     reloadedHistory.count >= 1 && reloadedHistory.page >= 0 && reloadedHistory.stored >= 1,
     JSON.stringify(reloadedHistory));
 
-  const clearedHistory = await evaluate(`(() => {
+  const clearDialog = await evaluate(`(async () => {
     document.getElementById('openMenuBtn').click();
     document.getElementById('drawerTabHistory').click();
-    window.confirm = () => true;
     document.getElementById('clearHistoryBtn').click();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return {
+      modalHidden: document.getElementById('confirmModal').hidden,
+      open: document.getElementById('confirmModal').classList.contains('open'),
+      title: document.getElementById('confirmTitle').textContent,
+      hasOk: !!document.getElementById('confirmOk') && !!document.getElementById('confirmCancel')
+    };
+  })()`, { awaitPromise: true });
+  check('清空历史使用遮罩确认弹窗', clearDialog.modalHidden === false &&
+    clearDialog.open === true && clearDialog.title === '清空历史记录' && clearDialog.hasOk,
+    JSON.stringify(clearDialog));
+
+  const clearedHistory = await evaluate(`(async () => {
+    document.getElementById('confirmOk').click();
+    await new Promise((resolve) => setTimeout(resolve, 220));
     return {
       count: MDV.state.history.length,
       stored: JSON.parse(localStorage.getItem('moyue.read-history.v1') || '[]').length,
       clearHidden: document.getElementById('clearHistoryBtn').hidden,
       tab: MDV.state.drawerTab
     };
-  })()`);
+  })()`, { awaitPromise: true });
   check('清空按钮清空全部历史记录', clearedHistory.count === 0 &&
     clearedHistory.stored === 0 && clearedHistory.clearHidden === true,
     JSON.stringify(clearedHistory));

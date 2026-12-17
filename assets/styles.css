@@ -1046,6 +1046,64 @@ body.dragging .empty-card {
   text-align: center;
 }
 
+.confirm-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(38, 31, 24, 0.42);
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+
+.confirm-mask.open { opacity: 1; }
+
+.confirm-dialog {
+  width: min(390px, 100%);
+  padding: 22px 22px 18px;
+  border: 1px solid #d8cfbf;
+  border-radius: 14px;
+  background: #fffdf8;
+  box-shadow: 0 24px 80px rgba(35, 27, 17, 0.28);
+  transform: translateY(8px) scale(0.98);
+  transition: transform 0.18s ease;
+}
+
+.confirm-mask.open .confirm-dialog { transform: none; }
+
+.confirm-dialog h3 {
+  margin: 0 0 8px;
+  color: #332d24;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.confirm-dialog p {
+  margin: 0 0 18px;
+  color: #7e7464;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.btn-danger {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 9px;
+  background: #a34a36;
+  color: #fffaf4;
+  font-size: 13px;
+}
+
+.btn-danger:hover { background: #8d3d2c; }
+
 .stage-scroll {
   position: absolute;
   inset: 0;

@@ -197,6 +197,17 @@
   <div class="file-drawer-body" id="fileDrawerBody"></div>
 </aside>
 
+<div class="confirm-mask" id="confirmModal" hidden>
+  <div class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+    <h3 id="confirmTitle">清空历史记录</h3>
+    <p id="confirmMessage">确定清空全部历史浏览记录吗？此操作不可恢复。</p>
+    <div class="confirm-actions">
+      <button class="btn btn-ghost" id="confirmCancel" type="button">取消</button>
+      <button class="btn btn-danger" id="confirmOk" type="button">清空</button>
+    </div>
+  </div>
+</div>
+
 <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
   <div class="drop-box">
     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M8 8l4-4 4 4M4 16v3h16v-3"></path></svg>
