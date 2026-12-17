@@ -37,7 +37,15 @@
     layout: 'single',
     outline: [],
     outlineActive: -1,
-    ignoreContinuousScroll: false
+    ignoreContinuousScroll: false,
+    history: [],
+    directoryFiles: [],
+    directorySource: '',
+    directoryName: '',
+    drawerTab: 'files',
+    drawerOpen: false,
+    fileCache: new Map(),
+    pendingHistory: null
   };
 
   const PAGE = { w: 0, h: 0, contentH: 0 };
@@ -68,12 +76,14 @@
   function init() {
     cacheElements();
     measurePage();
+    state.history = loadHistory();
     prefs = loadPrefs();
     applyPrefs();
     bindEvents();
     exposeApi();
     state.ready = true;
     updateViewModeButtons();
+    initializeDirectoryBrowser();
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('demo') === '1') {
@@ -88,7 +98,10 @@
       'searchCount', 'searchPrev', 'searchNext', 'searchClear', 'prevPage',
       'nextPage', 'pageInput', 'pageTotal', 'zoomOut', 'zoomIn', 'zoomLabel',
       'modeWidth', 'modeActual', 'modePage',
-      'openBtn', 'fileInput', 'emptyOpenBtn', 'demoBtn', 'sidebar',
+      'openBtn', 'fileInput', 'dirInput', 'emptyOpenBtn', 'demoBtn', 'authDirBtn', 'sidebar',
+      'homeDirShelf', 'homeDirMeta', 'homeFileStrip',
+      'fileDrawer', 'fileDrawerMask', 'closeFileDrawer', 'fileDrawerTabs',
+      'drawerTabFiles', 'drawerTabHistory', 'fileDrawerSub', 'fileDrawerBody',
       'sidebarCount', 'thumbs', 'outline', 'tabPages', 'tabOutline',
       'collapseSidebar', 'expandSidebar', 'stage', 'stageScroll', 'stageInner',
       'emptyState', 'dropCard', 'pageFrame', 'pageZoom', 'continuousStack',
@@ -117,13 +130,22 @@
   function bindEvents() {
     const pickFile = () => el.fileInput.click();
 
-    el.openBtn.addEventListener('click', pickFile);
+    el.openBtn.addEventListener('click', handleOpenButton);
     el.emptyOpenBtn.addEventListener('click', pickFile);
     el.fileInput.addEventListener('change', () => {
       const file = el.fileInput.files && el.fileInput.files[0];
       el.fileInput.value = '';
-      if (file) openFile(file);
+      if (!file) return;
+      const pending = state.pendingHistory;
+      state.pendingHistory = null;
+      openFile(file, pending && pending.name === file.name ? pending.page : 0);
     });
+    el.authDirBtn.addEventListener('click', authorizeDirectory);
+    el.dirInput.addEventListener('change', handleDirInputChange);
+    el.closeFileDrawer.addEventListener('click', closeFileDrawer);
+    el.fileDrawerMask.addEventListener('click', closeFileDrawer);
+    el.drawerTabFiles.addEventListener('click', () => setDrawerTab('files'));
+    el.drawerTabHistory.addEventListener('click', () => setDrawerTab('history'));
 
     el.demoBtn.addEventListener('click', () => {
       const demo = getDemoSource();
@@ -257,6 +279,18 @@
       },
       openFile,
       openText,
+      openHistoryEntry,
+      openDirectoryEntry,
+      historyInfo() {
+        return state.history.map((item) => ({ ...item }));
+      },
+      directoryInfo() {
+        return {
+          name: state.directoryName,
+          source: state.directorySource,
+          files: state.directoryFiles.map((entry) => entry.name)
+        };
+      },
       goToPage,
       search(query) {
         el.searchInput.value = query;
@@ -283,8 +317,9 @@
      打开文件 / 解码
      ------------------------------------------------------------------------ */
 
-  async function openFile(file) {
+  async function openFile(file, page = 0) {
     try {
+      state.fileCache.set(file.name, file);
       setStatusHint('正在读取文件…');
       const buffer = await file.arrayBuffer();
       const text = decodeBuffer(buffer);
@@ -293,7 +328,7 @@
         setStatusHint('Ctrl+O 打开文件 · 拖拽文件到窗口');
         return;
       }
-      await openText(file.name || '未命名.md', text);
+      await openText(file.name || '未命名.md', text, { page });
     } catch (error) {
       console.error(error);
       toast('打开失败：' + errorMessage(error));
@@ -338,7 +373,7 @@
      文档渲染与分页
      ------------------------------------------------------------------------ */
 
-  async function openText(name, content) {
+  async function openText(name, content, options = {}) {
     const token = ++state.token;
     state.name = name || '未命名.md';
     resetReader();
@@ -368,8 +403,12 @@
 
       applyLayoutMode();
       applyZoom();
+      if (Number.isFinite(Number(options.page)) && Number(options.page) > 0) {
+        goToPage(Number(options.page));
+      }
       updateStats();
       updateReadingHint();
+      recordHistory();
 
       el.docTitle.textContent = state.name;
       el.docTitle.title = state.name;
@@ -1232,6 +1271,7 @@
     el.pageTotal.textContent = String(state.pages.length);
     el.prevPage.disabled = state.current <= 0;
     el.nextPage.disabled = state.current >= state.pages.length - 1;
+    recordHistory();
   }
 
   function commitPageInput() {
@@ -1736,7 +1776,8 @@
         goToPage(state.pages.length - 1);
         break;
       case 'Escape':
-        if (state.query) clearSearch(false);
+        if (state.drawerOpen) closeFileDrawer();
+        else if (state.query) clearSearch(false);
         break;
       default:
         break;
@@ -1864,6 +1905,437 @@
   /* ------------------------------------------------------------------------
      工具
      ------------------------------------------------------------------------ */
+
+  /* ------------------------------------------------------------------------
+     本目录文件、历史记录与右侧文件抽屉
+     ------------------------------------------------------------------------ */
+
+  const HISTORY_KEY = 'moyue.read-history.v1';
+  const DIR_DB_NAME = 'moyue-directory';
+  const DIR_STORE_NAME = 'handles';
+  const DIR_HANDLE_KEY = 'last';
+  let directoryHandle = null;
+
+  function isMarkdownFile(name) {
+    return /\.(md|markdown)$/i.test(String(name || ''));
+  }
+
+  function loadHistory() {
+    try {
+      const raw = JSON.parse(window.localStorage.getItem(HISTORY_KEY) || '[]');
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .filter((item) => item && typeof item.name === 'string' && Number.isFinite(Number(item.page)))
+        .map((item) => ({
+          name: item.name,
+          page: Math.max(0, Math.round(Number(item.page) || 0)),
+          total: Math.max(0, Math.round(Number(item.total) || 0)),
+          lastRead: Number(item.lastRead) || 0
+        }))
+        .sort((a, b) => b.lastRead - a.lastRead)
+        .slice(0, 80);
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function saveHistory() {
+    try {
+      window.localStorage.setItem(HISTORY_KEY, JSON.stringify(state.history.slice(0, 80)));
+    } catch (error) {
+      /* 隐私模式 / 禁用 localStorage 时忽略 */
+    }
+  }
+
+  function recordHistory() {
+    if (!state.name || !state.pages.length) return;
+    if (state.name === '示例文档.md' && !state.fileCache.has(state.name)) return;
+    const entry = {
+      name: state.name,
+      page: clamp(state.current, 0, state.pages.length - 1),
+      total: state.pages.length,
+      lastRead: Date.now()
+    };
+    state.history = [entry, ...state.history.filter((item) => item.name !== entry.name)].slice(0, 80);
+    saveHistory();
+    if (state.drawerOpen) renderFileDrawer();
+  }
+
+  function baseDirectoryName() {
+    const path = location.pathname.replace(/\/+$/, '');
+    const segments = path.split('/');
+    if (segments.length && /\.[a-z0-9]+$/i.test(segments[segments.length - 1])) segments.pop();
+    const raw = decodeURIComponent(segments.pop() || '');
+    return raw || '本目录';
+  }
+
+  function closeFileDrawer() {
+    if (!state.drawerOpen) return;
+    state.drawerOpen = false;
+    el.fileDrawer.classList.remove('open');
+    el.fileDrawerMask.classList.remove('open');
+    el.openBtn.querySelector('span').textContent = '打开文件';
+    el.openBtn.title = '';
+    window.setTimeout(() => {
+      if (!state.drawerOpen) {
+        el.fileDrawer.hidden = true;
+        el.fileDrawerMask.hidden = true;
+      }
+    }, 240);
+  }
+
+  function openFileDrawer() {
+    if (!state.directoryFiles.length && !state.history.length) {
+      el.fileInput.click();
+      return;
+    }
+    if (!state.directoryFiles.length) state.drawerTab = 'history';
+    else if (!state.history.length) state.drawerTab = 'files';
+    state.drawerOpen = true;
+    el.fileDrawer.hidden = false;
+    el.fileDrawerMask.hidden = false;
+    renderFileDrawer();
+    window.requestAnimationFrame(() => {
+      if (!state.drawerOpen) return;
+      el.fileDrawer.classList.add('open');
+      el.fileDrawerMask.classList.add('open');
+    });
+    el.openBtn.querySelector('span').textContent = '浏览...';
+    el.openBtn.title = '浏览本地文件';
+  }
+
+  function handleOpenButton() {
+    if (state.drawerOpen) {
+      closeFileDrawer();
+      el.fileInput.click();
+      return;
+    }
+    if (state.directoryFiles.length || state.history.length) openFileDrawer();
+    else el.fileInput.click();
+  }
+
+  function setDrawerTab(tab) {
+    state.drawerTab = tab === 'history' ? 'history' : 'files';
+    if (state.drawerTab === 'files' && !state.directoryFiles.length && state.history.length) {
+      state.drawerTab = 'history';
+    }
+    if (state.drawerTab === 'history' && !state.history.length && state.directoryFiles.length) {
+      state.drawerTab = 'files';
+    }
+    renderFileDrawer();
+  }
+
+  function createFileCard(entry, options = {}) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'file-card';
+    card.title = entry.name;
+
+    const thumb = document.createElement('span');
+    thumb.className = 'file-thumb';
+    const mark = document.createElement('span');
+    mark.className = 'file-thumb-mark';
+    mark.textContent = 'MD';
+    const lines = document.createElement('span');
+    lines.className = 'file-thumb-lines';
+    thumb.append(mark, lines);
+
+    const name = document.createElement('span');
+    name.className = 'file-card-name';
+    name.textContent = entry.name;
+
+    const meta = document.createElement('span');
+    meta.className = 'file-card-meta';
+    if (options.history) {
+      const total = entry.total ? ' / ' + entry.total : '';
+      meta.textContent = '继续阅读 · 第 ' + (entry.page + 1) + total + ' 页';
+    } else {
+      meta.textContent = 'Markdown 文档';
+    }
+
+    card.append(thumb, name, meta);
+    card.addEventListener('click', () => {
+      if (options.history) openHistoryEntry(entry);
+      else openDirectoryEntry(entry);
+    });
+    return card;
+  }
+
+  function renderHomeDirectory() {
+    const files = state.directoryFiles;
+    el.homeDirShelf.hidden = files.length === 0;
+    if (!files.length) {
+      el.homeFileStrip.replaceChildren();
+      return;
+    }
+    el.homeDirMeta.textContent = (state.directoryName ? state.directoryName + ' · ' : '') +
+      files.length + ' 个 Markdown 文件';
+    const fragment = document.createDocumentFragment();
+    for (const entry of files) fragment.appendChild(createFileCard(entry));
+    el.homeFileStrip.replaceChildren(fragment);
+  }
+
+  function renderFileDrawer() {
+    const hasFiles = state.directoryFiles.length > 0;
+    const hasHistory = state.history.length > 0;
+    el.fileDrawerTabs.hidden = !hasFiles && !hasHistory;
+    el.drawerTabFiles.hidden = !hasFiles;
+    el.drawerTabHistory.hidden = !hasHistory;
+    el.drawerTabFiles.classList.toggle('active', state.drawerTab === 'files');
+    el.drawerTabHistory.classList.toggle('active', state.drawerTab === 'history');
+    el.drawerTabFiles.setAttribute('aria-selected', String(state.drawerTab === 'files'));
+    el.drawerTabHistory.setAttribute('aria-selected', String(state.drawerTab === 'history'));
+    el.fileDrawerSub.textContent = state.drawerTab === 'history'
+      ? '按最近阅读排序，点击继续'
+      : (state.directoryName ? state.directoryName : '当前目录');
+
+    const body = document.createDocumentFragment();
+    if (state.drawerTab === 'files' && hasFiles) {
+      const grid = document.createElement('div');
+      grid.className = 'drawer-file-grid';
+      for (const entry of state.directoryFiles) grid.appendChild(createFileCard(entry));
+      body.appendChild(grid);
+    } else if (state.drawerTab === 'history' && hasHistory) {
+      const grid = document.createElement('div');
+      grid.className = 'drawer-file-grid';
+      for (const entry of state.history) grid.appendChild(createFileCard(entry, { history: true }));
+      body.appendChild(grid);
+    } else {
+      const empty = document.createElement('div');
+      empty.className = 'drawer-empty';
+      empty.textContent = '还没有可用的文档';
+      body.appendChild(empty);
+    }
+    el.fileDrawerBody.replaceChildren(body);
+  }
+
+  function setDirectoryFiles(files, source, name) {
+    state.directoryFiles = files;
+    state.directorySource = source;
+    state.directoryName = name || '';
+    if (files.length) el.authDirBtn.hidden = true;
+    renderHomeDirectory();
+    if (state.drawerOpen) renderFileDrawer();
+  }
+
+  function parseDirectoryListing(text) {
+    const result = [];
+    const seen = new Set();
+    const add = (name, url) => {
+      if (!isMarkdownFile(name) || seen.has(name)) return;
+      seen.add(name);
+      result.push({ name, url: new URL(url, location.href).href, kind: 'fetch' });
+    };
+
+    const re = /addRow\(\s*("(?:[^"\\]|\\.)*")\s*,\s*("(?:[^"\\]|\\.)*")\s*,\s*(\d)/g;
+    let match;
+    while ((match = re.exec(text))) {
+      if (match[3] !== '0') continue;
+      try {
+        const name = JSON.parse(match[1]);
+        const url = JSON.parse(match[2]);
+        add(name, url);
+      } catch (error) {
+        /* 目录列表行不是 JSON 字符串时跳过 */
+      }
+    }
+
+    if (!result.length) {
+      try {
+        const doc = new DOMParser().parseFromString(text, 'text/html');
+        doc.querySelectorAll('a[href]').forEach((anchor) => {
+          const href = anchor.getAttribute('href') || '';
+          if (!href || href.endsWith('/') || href.startsWith('?') || href.startsWith('#')) return;
+          const name = decodeURIComponent(anchor.textContent.trim() || href.split('/').pop());
+          add(name, href);
+        });
+      } catch (error) {
+        /* 非 HTML 目录列表 */
+      }
+    }
+    return result.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  }
+
+  async function scanDirectoryViaFetch() {
+    try {
+      const response = await fetch('./', { cache: 'no-store' });
+      if (!response.ok && response.status !== 0) return null;
+      const text = await response.text();
+      if (!/<html|<!doctype|addRow\(/i.test(text)) return null;
+      return parseDirectoryListing(text);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  async function scanDirectoryHandle(handle) {
+    const files = [];
+    for await (const [name, entry] of handle.entries()) {
+      if (entry.kind === 'file' && isMarkdownFile(name)) {
+        files.push({ name, handle: entry, kind: 'fs' });
+      }
+    }
+    files.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    directoryHandle = handle;
+    setDirectoryFiles(files, 'handle', handle.name);
+  }
+
+  function openDirectoryDatabase() {
+    return new Promise((resolve, reject) => {
+      const request = window.indexedDB.open(DIR_DB_NAME, 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains(DIR_STORE_NAME)) {
+          request.result.createObjectStore(DIR_STORE_NAME);
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async function loadStoredDirectoryHandle() {
+    try {
+      const db = await openDirectoryDatabase();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(DIR_STORE_NAME, 'readonly');
+        const request = tx.objectStore(DIR_STORE_NAME).get(DIR_HANDLE_KEY);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error);
+      });
+    } catch (error) {
+      return null;
+    }
+  }
+
+  async function storeDirectoryHandle(handle) {
+    try {
+      const db = await openDirectoryDatabase();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(DIR_STORE_NAME, 'readwrite');
+        tx.objectStore(DIR_STORE_NAME).put(handle, DIR_HANDLE_KEY);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (error) {
+      /* IndexedDB 不可用时不影响本次会话 */
+    }
+  }
+
+  async function authorizeDirectory() {
+    if (typeof window.showDirectoryPicker === 'function') {
+      try {
+        const handle = await window.showDirectoryPicker({ mode: 'read' });
+        await storeDirectoryHandle(handle);
+        await scanDirectoryHandle(handle);
+        return;
+      } catch (error) {
+        if (error && error.name === 'AbortError') return;
+      }
+    }
+    el.dirInput.click();
+  }
+
+  async function handleDirInputChange() {
+    const files = Array.from(el.dirInput.files || []).filter((file) => isMarkdownFile(file.name));
+    el.dirInput.value = '';
+    if (!files.length) {
+      toast('所选目录没有 Markdown 文件');
+      return;
+    }
+    setDirectoryFiles(
+      files.map((file) => ({ name: file.name, file, kind: 'file' })),
+      'input',
+      (files[0].webkitRelativePath || '').split('/')[0] || '本目录'
+    );
+  }
+
+  async function initializeDirectoryBrowser() {
+    const fetched = await scanDirectoryViaFetch();
+    if (fetched !== null) {
+      setDirectoryFiles(fetched, 'fetch', baseDirectoryName());
+      return;
+    }
+    const supportsPicker = typeof window.showDirectoryPicker === 'function';
+    const supportsWebkit = 'webkitdirectory' in HTMLInputElement.prototype;
+    if (!supportsPicker && !supportsWebkit) return;
+
+    // 普通 file:// 页面默认禁止 fetch 目录；先显示一次授权入口，再尝试恢复上次句柄。
+    el.authDirBtn.hidden = false;
+    if (supportsPicker) {
+      const handle = await loadStoredDirectoryHandle();
+      if (handle) {
+        try {
+          const permission = await handle.queryPermission({ mode: 'read' });
+          if (permission === 'granted') {
+            await scanDirectoryHandle(handle);
+          }
+        } catch (error) {
+          /* 句柄已失效，保留授权入口 */
+        }
+      }
+    }
+  }
+
+  async function openDirectoryEntry(entry, page = 0) {
+    closeFileDrawer();
+    setStatusHint('正在读取文件…');
+    try {
+      let buffer;
+      if (entry.file) {
+        state.fileCache.set(entry.name, entry.file);
+        buffer = await entry.file.arrayBuffer();
+      } else if (entry.handle) {
+        const file = await entry.handle.getFile();
+        state.fileCache.set(entry.name, file);
+        buffer = await file.arrayBuffer();
+      } else if (entry.url) {
+        const response = await fetch(entry.url, { cache: 'no-store' });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        buffer = await response.arrayBuffer();
+      } else {
+        throw new Error('无法读取文件');
+      }
+      const text = decodeBuffer(buffer);
+      if (text === null) {
+        toast('无法读取：这似乎不是文本文件');
+        setStatusHint('Ctrl+O 打开文件 · 拖拽文件到窗口');
+        return;
+      }
+      await openText(entry.name, text, { page });
+    } catch (error) {
+      console.error(error);
+      toast('打开失败：' + errorMessage(error));
+      setStatusHint('Ctrl+O 打开文件 · 拖拽文件到窗口');
+    }
+  }
+
+  async function openHistoryEntry(entry) {
+    const fromDirectory = state.directoryFiles.find((item) => item.name === entry.name);
+    if (fromDirectory) {
+      await openDirectoryEntry(fromDirectory, entry.page);
+      return;
+    }
+    if (state.fileCache.has(entry.name)) {
+      closeFileDrawer();
+      await openFile(state.fileCache.get(entry.name), entry.page);
+      return;
+    }
+    if (directoryHandle) {
+      try {
+        const handle = await directoryHandle.getFileHandle(entry.name);
+        const file = await handle.getFile();
+        closeFileDrawer();
+        await openFile(file, entry.page);
+        return;
+      } catch (error) {
+        /* 继续走重新选择文件 */
+      }
+    }
+    closeFileDrawer();
+    state.pendingHistory = { name: entry.name, page: entry.page };
+    toast('请重新选择文件：' + entry.name);
+    el.fileInput.click();
+  }
 
   function getDemoSource() {
     const node = document.getElementById('demoSource');

@@ -101,6 +101,7 @@
     <span>打开文件</span>
   </button>
   <input type="file" id="fileInput" accept=".md,.markdown,.mdown,.mkd,.txt,text/markdown,text/plain" hidden>
+  <input type="file" id="dirInput" webkitdirectory multiple hidden>
 </header>
 
 <div class="workspace">
@@ -138,9 +139,17 @@
         <div class="empty-actions">
           <button class="btn btn-primary" id="emptyOpenBtn" type="button">选择文件</button>
           <button class="btn btn-ghost" id="demoBtn" type="button">查看示例</button>
+          <button class="btn btn-ghost" id="authDirBtn" type="button" hidden title="浏览器需要一次目录授权；授权后会自动加载同级目录的 Markdown 文件">加载本目录</button>
         </div>
         <p class="empty-hint">支持 .md / .markdown / .txt · 自动分页 · 左侧预览 · 右侧阅读</p>
       </div>
+      <section class="dir-shelf" id="homeDirShelf" hidden aria-label="本目录文档">
+        <div class="dir-shelf-head">
+          <span class="dir-shelf-title">本目录文档</span>
+          <span class="dir-shelf-meta" id="homeDirMeta"></span>
+        </div>
+        <div class="file-strip" id="homeFileStrip" role="list"></div>
+      </section>
       <div class="empty-foot">
         <span>← → 翻页</span><span>Ctrl+F 搜索</span><span>Ctrl+O 打开</span>
       </div>
@@ -161,6 +170,24 @@
   <div class="status-left" id="statusHint">Ctrl+O 打开文件 · 拖拽文件到窗口</div>
   <div class="status-right" id="statusStats">未打开文档</div>
 </footer>
+
+<div class="file-drawer-mask" id="fileDrawerMask" hidden></div>
+<aside class="file-drawer" id="fileDrawer" hidden aria-label="文档列表">
+  <div class="file-drawer-head">
+    <div>
+      <div class="file-drawer-title">文档</div>
+      <div class="file-drawer-sub" id="fileDrawerSub"></div>
+    </div>
+    <button class="icon-btn" id="closeFileDrawer" type="button" title="关闭" aria-label="关闭">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+    </button>
+  </div>
+  <div class="file-drawer-tabs" id="fileDrawerTabs" role="tablist" hidden>
+    <button class="file-drawer-tab active" id="drawerTabFiles" type="button" role="tab" aria-selected="true">本目录</button>
+    <button class="file-drawer-tab" id="drawerTabHistory" type="button" role="tab" aria-selected="false">历史记录</button>
+  </div>
+  <div class="file-drawer-body" id="fileDrawerBody"></div>
+</aside>
 
 <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
   <div class="drop-box">

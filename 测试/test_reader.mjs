@@ -1261,6 +1261,103 @@ async function runTests() {
     JSON.stringify(releaseModes));
   check('发布版无外部资源依赖', releaseInfo.resources === 0,
     JSON.stringify({ resources: releaseInfo.resources }));
+
+  section('18. 本目录文件、抽屉与历史位置');
+  await navigate(fileUrl('index.html'));
+  await waitFor(async () => {
+    const count = await evaluate('MDV.directoryInfo().files.length');
+    return count >= 2;
+  }, 15000, '本目录 Markdown 文件扫描');
+
+  const directory = await evaluate(`(() => ({
+    files: MDV.directoryInfo().files,
+    shelfHidden: document.getElementById('homeDirShelf').hidden,
+    cards: document.querySelectorAll('#homeFileStrip .file-card').length,
+    authHidden: document.getElementById('authDirBtn').hidden
+  }))()`);
+  check('首页自动列出本目录 Markdown 文件', directory.shelfHidden === false &&
+    directory.cards === directory.files.length && directory.files.includes('README.md') &&
+    directory.authHidden === true,
+    JSON.stringify(directory));
+  screenshotIndex = 12;
+  await screenshot('首页目录');
+
+  await evaluate(`(() => {
+    const cards = Array.from(document.querySelectorAll('#homeFileStrip .file-card'));
+    const target = cards.find((card) => card.title === 'README.md') || cards[0];
+    if (target) target.click();
+  })()`);
+  await waitFor(async () => {
+    return evaluate(`MDV.state.name === 'README.md' && MDV.state.pages.length >= 1`);
+  }, 15000, '本目录文件打开');
+  const openedDirFile = await evaluate(`(() => ({
+    name: MDV.state.name,
+    pages: MDV.state.pages.length
+  }))()`);
+
+  const drawerOpened = await evaluate(`(() => {
+    document.getElementById('openBtn').click();
+    return {
+      open: MDV.state.drawerOpen,
+      button: document.querySelector('#openBtn span')?.textContent,
+      drawerHidden: document.getElementById('fileDrawer').hidden,
+      tabs: {
+        files: !document.getElementById('drawerTabFiles').hidden,
+        history: !document.getElementById('drawerTabHistory').hidden
+      },
+      cards: document.querySelectorAll('#fileDrawerBody .file-card').length
+    };
+  })()`);
+  check('阅读模式点击打开文件拉出右侧文件抽屉',
+    drawerOpened.open === true && drawerOpened.button === '浏览...' &&
+    drawerOpened.drawerHidden === false && drawerOpened.tabs.files === true &&
+    drawerOpened.tabs.history === true && drawerOpened.cards >= 2,
+    JSON.stringify(drawerOpened));
+  await screenshot('文件抽屉');
+
+  await evaluate(`document.getElementById('drawerTabHistory').click()`);
+  const historyTab = await evaluate(`(() => ({
+    tab: MDV.state.drawerTab,
+    historyCount: MDV.state.history.length,
+    cards: document.querySelectorAll('#fileDrawerBody .file-card[title]').length
+  }))()`);
+  check('打开文件抽屉包含历史记录页签', historyTab.tab === 'history' &&
+    historyTab.historyCount >= 1 && historyTab.cards >= 1,
+    JSON.stringify(historyTab));
+
+  const targetPage = Math.max(0, openedDirFile.pages - 1);
+  await evaluate(`MDV.goToPage(${targetPage})`);
+  await sleep(150);
+  const beforeHistoryOpen = await evaluate(`MDV.state.current`);
+  await evaluate(`(() => {
+    const card = Array.from(document.querySelectorAll('#fileDrawerBody .file-card'))
+      .find((item) => item.title === 'README.md');
+    if (card) card.click();
+  })()`);
+  await waitFor(async () => {
+    return evaluate(`MDV.state.name === 'README.md' && MDV.state.drawerOpen === false`);
+  }, 15000, '历史文件恢复');
+  await sleep(200);
+  const restored = await evaluate(`(() => ({
+    current: MDV.state.current,
+    pages: MDV.state.pages.length,
+    historyPage: MDV.state.history.find((item) => item.name === 'README.md')?.page,
+    historyTotal: MDV.state.history.find((item) => item.name === 'README.md')?.total
+  }))()`);
+  check('历史文件定位到上次阅读页',
+    restored.current === beforeHistoryOpen &&
+    restored.historyPage === beforeHistoryOpen &&
+    restored.historyTotal === restored.pages,
+    JSON.stringify({ beforeHistoryOpen, restored }));
+
+  const browsed = await evaluate(`(() => {
+    document.getElementById('openBtn').click();
+    const wasOpen = MDV.state.drawerOpen;
+    document.getElementById('openBtn').click();
+    return { wasOpen, afterClick: MDV.state.drawerOpen };
+  })()`);
+  check('浏览...按钮关闭抽屉并回到文件选择', browsed.wasOpen === true &&
+    browsed.afterClick === false, JSON.stringify(browsed));
 }
 
 async function main() {

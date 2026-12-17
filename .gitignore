@@ -6,6 +6,7 @@
 
 # 本地发布脚本与临时产物
 .publish/
+.dirprobe/
 
 # 桌面打包依赖与产物
 release/
