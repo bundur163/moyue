@@ -887,6 +887,22 @@ body.dragging .empty-card {
   opacity: 0.9;
 }
 
+.file-card-etag {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  max-width: calc(100% - 10px);
+  overflow: hidden;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(255, 253, 248, 0.92);
+  color: #a34a36;
+  font: 7.5px/1.3 var(--font-mono);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .file-card-name {
   overflow: hidden;
   color: #3f3930;

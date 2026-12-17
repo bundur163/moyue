@@ -1273,18 +1273,22 @@ async function runTests() {
     files: MDV.directoryInfo().files,
     shelfHidden: document.getElementById('homeDirShelf').hidden,
     cards: document.querySelectorAll('#homeFileStrip .file-card').length,
+    etags: Array.from(document.querySelectorAll('#homeFileStrip .file-card-etag'))
+      .map((item) => item.textContent),
     authHidden: document.getElementById('authDirBtn').hidden
   }))()`);
   check('首页自动列出本目录 Markdown 文件', directory.shelfHidden === false &&
     directory.cards === directory.files.length && directory.files.includes('README.md') &&
-    directory.authHidden === true,
+    directory.authHidden === true &&
+    directory.etags.length === directory.cards &&
+    directory.etags.every((text) => text.startsWith('eTag:')),
     JSON.stringify(directory));
   screenshotIndex = 12;
   await screenshot('首页目录');
 
   await evaluate(`(() => {
     const cards = Array.from(document.querySelectorAll('#homeFileStrip .file-card'));
-    const target = cards.find((card) => card.title === 'README.md') || cards[0];
+    const target = cards.find((card) => card.dataset.name === 'README.md') || cards[0];
     if (target) target.click();
   })()`);
   await waitFor(async () => {
@@ -1332,8 +1336,8 @@ async function runTests() {
 
   const historyDelete = await evaluate(`(() => {
     const cards = Array.from(document.querySelectorAll('#fileDrawerBody .file-card'));
-    const target = cards.find((item) => item.title === '阅读器验收文档.md') ||
-      cards.find((item) => item.title !== 'README.md');
+    const target = cards.find((item) => item.dataset.name === '阅读器验收文档.md') ||
+      cards.find((item) => item.dataset.name !== 'README.md');
     if (!target) return { skipped: true };
     const before = MDV.state.history.length;
     const icon = target.querySelector('.file-card-delete');
@@ -1356,7 +1360,7 @@ async function runTests() {
   const beforeHistoryOpen = await evaluate(`MDV.state.current`);
   await evaluate(`(() => {
     const card = Array.from(document.querySelectorAll('#fileDrawerBody .file-card'))
-      .find((item) => item.title === 'README.md');
+      .find((item) => item.dataset.name === 'README.md');
     if (card) card.click();
   })()`);
   await waitFor(async () => {
@@ -1448,6 +1452,21 @@ async function runTests() {
   })()`);
   check('无目录文件且无历史时箭头执行打开文件', arrowFallback.drawerOpen === false &&
     arrowFallback.arrowActive === false, JSON.stringify(arrowFallback));
+
+  const dedupe = await evaluate(`(async () => {
+    await MDV.openText('同名.md', '# A', { fullPath: '/A/同名.md', sourceDir: '/A/' });
+    await MDV.openText('同名.md', '# A2', { fullPath: '/A/同名.md', sourceDir: '/A/' });
+    const same = MDV.state.history.filter((item) => item.fullPath === '/A/同名.md').length;
+    await MDV.openText('同名.md', '# B', { fullPath: '/B/同名.md', sourceDir: '/B/' });
+    const distinct = MDV.state.history.filter((item) => item.fullPath && item.fullPath.endsWith('/同名.md')).length;
+    return {
+      same,
+      distinct,
+      eTagA: document.querySelector('.file-card-etag') ? 'rendered' : 'none'
+    };
+  })()`, { awaitPromise: true });
+  check('同一全路径重复打开不产生重复历史，同名不同路径保留两条',
+    dedupe.same === 1 && dedupe.distinct === 2, JSON.stringify(dedupe));
 }
 
 async function main() {

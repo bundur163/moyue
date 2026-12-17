@@ -267,9 +267,11 @@ mdviewer/
 - **首页**：`.dir-shelf` 位于说明框下方；`.file-strip` 横向排列文件卡片，文件多时在 hover 显示横向滚动条；无文件时隐藏。
 - **阅读模式抽屉**：右上角使用 split button：主按钮「打开文件」保持原文件选择功能，右侧箭头按钮单独拉出右侧抽屉；不再有「浏览...」状态。抽屉由 `.file-drawer` 从右滑入，遮罩点击/Esc 关闭；打开抽屉时箭头高亮。
 - **页签**：本目录 / 历史记录；只有一类时只显示一个页签；两类都没有时箭头不拉抽屉，主按钮保持原行为。
-- **历史**：`moyue.read-history.v1` 为全局 key，保存 `{name,page,total,lastRead,dirPath}`，可跨目录显示；翻页时更新，按最近阅读排序；历史卡片右上角删除图标默认隐藏、hover/键盘聚焦显示；页签栏最右为垃圾桶图标清空按钮，且仅在历史页签显示；打开历史文件时传入 `openText(..., {page, sourceDir})`，定位到上次页；文件不可访问时提示重新选择同名文件。
+- **历史**：`moyue.read-history.v1` 为全局 key，保存 `{name,page,total,lastRead,dirPath,fullPath}`，可跨目录显示；翻页时更新，按最近阅读排序；历史卡片右上角删除图标默认隐藏、hover/键盘聚焦显示；页签栏最右为垃圾桶图标清空按钮，且仅在历史页签显示；打开历史文件时传入 `openText(..., {page, sourceDir, fullPath})`，定位到上次页；文件不可访问时提示重新选择同名文件。
+- **全路径与 eTag**：卡片 `title` 为 `fullPath`；缩略图显示 `eTag:` + `shortHash(fullPath)`；同一路径的 eTag 相同，同名不同目录的 eTag 不同，用于区分历史卡片。
+- **去重**：`historyKey(entry)` 优先使用 `fullPath`，否则 `dirPath::name`；`loadHistory()` 与 `recordHistory()` 都按该 key 去重，同一文件多次打开只保留一条，同名不同路径保留多条。
 - **历史文件复用授权**：历史条目保存 `dirPath`；点击历史时优先当前目录文件，其次内存文件缓存，再按 `dirPath` 读取 IndexedDB 中已保存的目录句柄并请求/复用读权限，最后才回退文件选择。目录授权后再次打开可自动读取历史文件。
-- **清空确认**：使用 `.confirm-mask` + `.confirm-dialog` 遮罩弹窗（非 `window.confirm`），支持取消/确认、遮罩点击和 Esc；清空按钮只在历史页签出现。
+- **清空确认**：使用 `.confirm-mask` + `.confirm-dialog` 遮罩弹窗（非 `window.confirm`），支持取消/确认、遮罩点击和 Esc；清空按钮只在历史页签出现。项目代码中不再使用 `alert/confirm/prompt`；浏览器 File System Access 的“允许查看和复制文件”是浏览器自身的权限提示，页面无法定制。
 - **跨刷新**：历史常量在启动前初始化，`loadHistory()` 在 `init` 时可正常读取 localStorage；已验证刷新后历史仍在。
 - **目录句柄隔离**：IndexedDB key 为 `dir:` + 当前 HTML 所在目录路径，值为 `{handle,path,href,name}`；只有 key 存在且 `path` 与当前目录一致、权限为 granted 才恢复；旧版 raw handle/`last` key 不再恢复。其它目录打开时无当前 key，显示「加载本目录」授权。
 - **无数据箭头**：当前目录无文件且无历史时，右侧箭头按钮执行主按钮的打开文件功能，不弹空抽屉。

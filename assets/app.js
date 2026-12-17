@@ -51,7 +51,8 @@
     drawerOpen: false,
     fileCache: new Map(),
     pendingHistory: null,
-    sourceDir: ''
+    sourceDir: '',
+    sourceFullPath: ''
   };
 
   const PAGE = { w: 0, h: 0, contentH: 0 };
@@ -149,7 +150,10 @@
       const sourceDir = pending && pending.name === file.name
         ? (pending.sourceDir || currentDirectoryPath())
         : currentDirectoryPath();
-      openFile(file, pending && pending.name === file.name ? pending.page : 0, { sourceDir });
+      const fullPath = pending && pending.name === file.name
+        ? (pending.fullPath || joinPath(sourceDir, file.name))
+        : joinPath(sourceDir, file.name);
+      openFile(file, pending && pending.name === file.name ? pending.page : 0, { sourceDir, fullPath });
     });
     el.authDirBtn.addEventListener('click', authorizeDirectory);
     el.dirInput.addEventListener('change', handleDirInputChange);
@@ -332,6 +336,7 @@
   async function openFile(file, page = 0, options = {}) {
     try {
       const sourceDir = options.sourceDir || currentDirectoryPath();
+      const sourceFullPath = options.fullPath || joinPath(sourceDir, file.name);
       state.fileCache.set(sourceDir + '::' + file.name, file);
       setStatusHint('正在读取文件…');
       const buffer = await file.arrayBuffer();
@@ -341,7 +346,7 @@
         setStatusHint('Ctrl+O 打开文件 · 拖拽文件到窗口');
         return;
       }
-      await openText(file.name || '未命名.md', text, { page, sourceDir });
+      await openText(file.name || '未命名.md', text, { page, sourceDir, fullPath: sourceFullPath });
     } catch (error) {
       console.error(error);
       toast('打开失败：' + errorMessage(error));
@@ -390,6 +395,7 @@
     const token = ++state.token;
     state.name = name || '未命名.md';
     state.sourceDir = options.sourceDir || currentDirectoryPath();
+    state.sourceFullPath = options.fullPath || joinPath(state.sourceDir, state.name);
     resetReader();
     applyPrefs();
     setStatusHint('正在排版…');
@@ -1932,17 +1938,28 @@
     try {
       const raw = JSON.parse(window.localStorage.getItem(HISTORY_KEY) || '[]');
       if (!Array.isArray(raw)) return [];
-      return raw
+      const normalized = raw
         .filter((item) => item && typeof item.name === 'string' && Number.isFinite(Number(item.page)))
         .map((item) => ({
           name: item.name,
           page: Math.max(0, Math.round(Number(item.page) || 0)),
           total: Math.max(0, Math.round(Number(item.total) || 0)),
           lastRead: Number(item.lastRead) || 0,
-          dirPath: typeof item.dirPath === 'string' ? item.dirPath : ''
+          dirPath: typeof item.dirPath === 'string' ? item.dirPath : '',
+          fullPath: typeof item.fullPath === 'string' ? item.fullPath : ''
         }))
-        .sort((a, b) => b.lastRead - a.lastRead)
-        .slice(0, 80);
+        .map((item) => ({
+          ...item,
+          fullPath: item.fullPath || (item.dirPath ? joinPath(item.dirPath, item.name) : '')
+        }))
+        .sort((a, b) => b.lastRead - a.lastRead);
+      const seen = new Set();
+      return normalized.filter((item) => {
+        const key = historyKey(item);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).slice(0, 80);
     } catch (error) {
       return [];
     }
@@ -1964,10 +1981,11 @@
       page: clamp(state.current, 0, state.pages.length - 1),
       total: state.pages.length,
       lastRead: Date.now(),
-      dirPath: state.sourceDir || currentDirectoryPath()
+      dirPath: state.sourceDir || currentDirectoryPath(),
+      fullPath: state.sourceFullPath || joinPath(state.sourceDir || currentDirectoryPath(), state.name)
     };
     state.history = [entry, ...state.history.filter((item) =>
-      !(item.name === entry.name && item.dirPath === entry.dirPath)
+      historyKey(item) !== historyKey(entry)
     )].slice(0, 80);
     saveHistory();
     if (state.drawerOpen) renderFileDrawer();
@@ -1988,6 +2006,27 @@
 
   function directoryCacheKey(path = currentDirectoryPath()) {
     return 'dir:' + path;
+  }
+
+  function joinPath(dir, name) {
+    return String(dir || '') + String(name || '');
+  }
+
+  function shortHash(text) {
+    let h1 = 0x811c9dc5;
+    let h2 = 0x9e3779b9;
+    const value = String(text || '');
+    for (let i = 0; i < value.length; i++) {
+      const code = value.charCodeAt(i);
+      h1 = Math.imul(h1 ^ code, 16777619);
+      h2 = Math.imul(h2 ^ code, 2246822519);
+    }
+    return ((h1 >>> 0).toString(36) + (h2 >>> 0).toString(36)).slice(0, 8);
+  }
+
+  function historyKey(entry) {
+    if (entry.fullPath) return entry.fullPath;
+    return (entry.dirPath || '') + '::' + entry.name;
   }
 
   function closeFileDrawer() {
@@ -2055,7 +2094,8 @@
   function createFileCard(entry, options = {}) {
     const card = document.createElement('div');
     card.className = 'file-card';
-    card.title = entry.name;
+    card.title = entry.fullPath || entry.name;
+    card.dataset.name = entry.name;
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
 
@@ -2066,7 +2106,10 @@
     mark.textContent = 'MD';
     const lines = document.createElement('span');
     lines.className = 'file-thumb-lines';
-    thumb.append(mark, lines);
+    const etag = document.createElement('span');
+    etag.className = 'file-card-etag';
+    etag.textContent = 'eTag:' + shortHash(entry.fullPath || entry.name);
+    thumb.append(mark, lines, etag);
 
     const name = document.createElement('span');
     name.className = 'file-card-name';
@@ -2219,6 +2262,18 @@
   }
 
   function setDirectoryFiles(files, source, name) {
+    const dirPath = currentDirectoryPath();
+    for (const entry of files) {
+      if (!entry.fullPath) {
+        try {
+          entry.fullPath = entry.url
+            ? decodeURIComponent(new URL(entry.url, location.href).pathname)
+            : joinPath(dirPath, entry.name);
+        } catch (error) {
+          entry.fullPath = joinPath(dirPath, entry.name);
+        }
+      }
+    }
     state.directoryFiles = files;
     state.directorySource = source;
     state.directoryName = name || '';
@@ -2417,7 +2472,11 @@
         setStatusHint('Ctrl+O 打开文件 · 拖拽文件到窗口');
         return;
       }
-      await openText(entry.name, text, { page, sourceDir: currentDirectoryPath() });
+      const sourceDir = currentDirectoryPath();
+      const fullPath = entry.fullPath || (entry.url
+        ? decodeURIComponent(new URL(entry.url).pathname)
+        : joinPath(sourceDir, entry.name));
+      await openText(entry.name, text, { page, sourceDir, fullPath });
     } catch (error) {
       console.error(error);
       toast('打开失败：' + errorMessage(error));
@@ -2435,9 +2494,10 @@
       return;
     }
     const cacheKey = dirPath + '::' + entry.name;
+    const fullPath = entry.fullPath || joinPath(dirPath, entry.name);
     if (state.fileCache.has(cacheKey)) {
       closeFileDrawer();
-      await openFile(state.fileCache.get(cacheKey), entry.page, { sourceDir: dirPath });
+      await openFile(state.fileCache.get(cacheKey), entry.page, { sourceDir: dirPath, fullPath });
       return;
     }
     // 历史文件来自已授权的目录时，复用保存的目录句柄；点击本身就是用户手势，可申请权限。
@@ -2453,7 +2513,7 @@
           const fileHandle = await handle.getFileHandle(entry.name);
           const file = await fileHandle.getFile();
           closeFileDrawer();
-          await openFile(file, entry.page, { sourceDir: dirPath });
+          await openFile(file, entry.page, { sourceDir: dirPath, fullPath });
           return;
         }
       } catch (error) {
@@ -2461,7 +2521,12 @@
       }
     }
     closeFileDrawer();
-    state.pendingHistory = { name: entry.name, page: entry.page, sourceDir: dirPath };
+    state.pendingHistory = {
+      name: entry.name,
+      page: entry.page,
+      sourceDir: dirPath,
+      fullPath
+    };
     toast('请重新选择文件：' + entry.name);
     el.fileInput.click();
   }
