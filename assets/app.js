@@ -336,7 +336,7 @@
   async function openFile(file, page = 0, options = {}) {
     try {
       const sourceDir = options.sourceDir || currentDirectoryPath();
-      const sourceFullPath = options.fullPath || joinPath(sourceDir, file.name);
+      const sourceFullPath = decodePath(options.fullPath || joinPath(sourceDir, file.name));
       state.fileCache.set(sourceDir + '::' + file.name, file);
       setStatusHint('正在读取文件…');
       const buffer = await file.arrayBuffer();
@@ -395,7 +395,7 @@
     const token = ++state.token;
     state.name = name || '未命名.md';
     state.sourceDir = options.sourceDir || currentDirectoryPath();
-    state.sourceFullPath = options.fullPath || joinPath(state.sourceDir, state.name);
+    state.sourceFullPath = decodePath(options.fullPath || joinPath(state.sourceDir, state.name));
     resetReader();
     applyPrefs();
     setStatusHint('正在排版…');
@@ -1950,7 +1950,7 @@
         }))
         .map((item) => ({
           ...item,
-          fullPath: item.fullPath || (item.dirPath ? joinPath(item.dirPath, item.name) : '')
+          fullPath: decodePath(item.fullPath || (item.dirPath ? joinPath(item.dirPath, item.name) : ''))
         }))
         .sort((a, b) => b.lastRead - a.lastRead);
       const seen = new Set();
@@ -1982,7 +1982,7 @@
       total: state.pages.length,
       lastRead: Date.now(),
       dirPath: state.sourceDir || currentDirectoryPath(),
-      fullPath: state.sourceFullPath || joinPath(state.sourceDir || currentDirectoryPath(), state.name)
+      fullPath: decodePath(state.sourceFullPath || joinPath(state.sourceDir || currentDirectoryPath(), state.name))
     };
     state.history = [entry, ...state.history.filter((item) =>
       historyKey(item) !== historyKey(entry)
@@ -2008,8 +2008,17 @@
     return 'dir:' + path;
   }
 
+  function decodePath(value) {
+    try {
+      return decodeURIComponent(value);
+    } catch (error) {
+      return value;
+    }
+  }
+
   function joinPath(dir, name) {
-    return String(dir || '') + String(name || '');
+    // location.pathname 是百分号编码；名称已经由目录列表解码，避免二次解码 %。
+    return decodePath(String(dir || '')) + String(name || '');
   }
 
   function shortHash(text) {
@@ -2473,9 +2482,9 @@
         return;
       }
       const sourceDir = currentDirectoryPath();
-      const fullPath = entry.fullPath || (entry.url
-        ? decodeURIComponent(new URL(entry.url).pathname)
-        : joinPath(sourceDir, entry.name));
+      const fullPath = decodePath(entry.fullPath || (entry.url
+        ? new URL(entry.url).pathname
+        : joinPath(sourceDir, entry.name)));
       await openText(entry.name, text, { page, sourceDir, fullPath });
     } catch (error) {
       console.error(error);
@@ -2494,7 +2503,7 @@
       return;
     }
     const cacheKey = dirPath + '::' + entry.name;
-    const fullPath = entry.fullPath || joinPath(dirPath, entry.name);
+    const fullPath = decodePath(entry.fullPath || joinPath(dirPath, entry.name));
     if (state.fileCache.has(cacheKey)) {
       closeFileDrawer();
       await openFile(state.fileCache.get(cacheKey), entry.page, { sourceDir: dirPath, fullPath });

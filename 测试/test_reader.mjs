@@ -1275,13 +1275,16 @@ async function runTests() {
     cards: document.querySelectorAll('#homeFileStrip .file-card').length,
     etags: Array.from(document.querySelectorAll('#homeFileStrip .file-card-etag'))
       .map((item) => item.textContent),
+    titles: Array.from(document.querySelectorAll('#homeFileStrip .file-card'))
+      .map((item) => item.title),
     authHidden: document.getElementById('authDirBtn').hidden
   }))()`);
   check('首页自动列出本目录 Markdown 文件', directory.shelfHidden === false &&
     directory.cards === directory.files.length && directory.files.includes('README.md') &&
     directory.authHidden === true &&
     directory.etags.length === directory.cards &&
-    directory.etags.every((text) => text.startsWith('eTag:')),
+    directory.etags.every((text) => text.startsWith('eTag:')) &&
+    directory.titles.every((title) => title.endsWith('.md') && !title.includes('%E')),
     JSON.stringify(directory));
   screenshotIndex = 12;
   await screenshot('首页目录');
@@ -1467,6 +1470,21 @@ async function runTests() {
   })()`, { awaitPromise: true });
   check('同一全路径重复打开不产生重复历史，同名不同路径保留两条',
     dedupe.same === 1 && dedupe.distinct === 2, JSON.stringify(dedupe));
+
+  const chinesePath = await evaluate(`(async () => {
+    await MDV.openText('中文.md', '# 中文', {
+      fullPath: '/P:/测试目录/中文.md',
+      sourceDir: '/P:/测试目录/'
+    });
+    document.getElementById('openMenuBtn').click();
+    document.getElementById('drawerTabHistory').click();
+    const card = Array.from(document.querySelectorAll('#fileDrawerBody .file-card'))
+      .find((item) => item.dataset.name === '中文.md');
+    return { title: card ? card.title : '', etag: card?.querySelector('.file-card-etag')?.textContent || '' };
+  })()`, { awaitPromise: true });
+  check('历史全路径提示还原中文', chinesePath.title === '/P:/测试目录/中文.md' &&
+    !chinesePath.title.includes('%E') && chinesePath.etag.startsWith('eTag:'),
+    JSON.stringify(chinesePath));
 }
 
 async function main() {

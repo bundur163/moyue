@@ -17,8 +17,8 @@
 - **macOS 桌面版（Tauri / WKWebView，Universal）**：
   - [Moyue-1.4.0-macOS-universal.dmg](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-1.4.0-macOS-universal.dmg)：约 5.6 MB，同时支持 Apple Silicon 与 Intel
   - 未签名/未公证；首次打开请右键“打开”，或执行 `xattr -dr com.apple.quarantine /Applications/墨阅.app`
-- **发布版单文件（混淆压缩）**：[墨阅Markdown阅读器.html](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-Markdown-Reader.html)（约 128 KB，含本目录文件、拆分箭头、跨目录历史、全路径 eTag、去重、遮罩确认与上次阅读位置；GitHub 资产名为 ASCII，下载后可重命名为 `墨阅Markdown阅读器.html`）
-- **开发版单文件**：`Markdown阅读器.html`（约 176 KB，未压缩，便于调试）；
+- **发布版单文件（混淆压缩）**：[墨阅Markdown阅读器.html](https://github.com/bundur163/moyue/releases/download/v1.4.0/Moyue-Markdown-Reader.html)（约 128 KB，含本目录文件、拆分箭头、跨目录历史、全路径 eTag、中文路径解码、去重、遮罩确认与上次阅读位置；GitHub 资产名为 ASCII，下载后可重命名为 `墨阅Markdown阅读器.html`）
+- **开发版单文件**：`Markdown阅读器.html`（约 177 KB，未压缩，便于调试）；
 - **源码版**：`index.html`（需要同目录的 `assets/` 与 `vendor/`）。
 
 > 旧的 Electron Windows/macOS 产物已清理，不再发布；当前只保留 Tauri 版本。
@@ -163,7 +163,7 @@ node build_release.mjs
 node 测试/test_reader.mjs
 ```
 
-最近一次结果：**108 / 108 通过**，覆盖空状态、分页、缩略图、搜索、高亮、复制、翻页、缩放、侧栏、偏好记忆、本目录文件、拆分箭头、右侧文件抽屉、历史删除/清空、eTag、全路径去重、遮罩确认、历史位置、真实文件选择、GB18030、超长代码块拆分、超高块兜底、安全清洗、空白文档、单文件版、文档大纲、连续滚动、滚轮翻页、打印版式、三档显示模式与混淆发布版。详见 [`测试/测试记录.md`](测试/测试记录.md)。
+最近一次结果：**109 / 109 通过**，覆盖空状态、分页、缩略图、搜索、高亮、复制、翻页、缩放、侧栏、偏好记忆、本目录文件、拆分箭头、右侧文件抽屉、历史删除/清空、eTag、全路径去重、中文路径解码、遮罩确认、历史位置、真实文件选择、GB18030、超长代码块拆分、超高块兜底、安全清洗、空白文档、单文件版、文档大纲、连续滚动、滚轮翻页、打印版式、三档显示模式与混淆发布版。详见 [`测试/测试记录.md`](测试/测试记录.md)。
 
 ## 已知限制
 
@@ -189,7 +189,7 @@ node 测试/test_reader.mjs
 - [工作日志 2026-11-27](日志/2026-11-27.md)：产物清理与 macOS Universal 版
 - [工作日志 2026-12-16](日志/2026-12-16.md)：1.4.0 偏好记忆、窗口尺寸与混淆发布版
 - [工作日志 2026-12-17](日志/2026-12-17.md)：单文件版本目录文件、抽屉与历史位置
-- [测试记录](测试/测试记录.md)：108 项自动化验收与截图索引
+- [测试记录](测试/测试记录.md)：109 项自动化验收与截图索引
 - [工作规则](工作规则.md)：本项目的目录、日志与交付规范
 
 ## 版权与署名
